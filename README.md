@@ -53,9 +53,9 @@ Requirements: macOS, Xcode command-line tools, CMake, and the [NDI SDK v6](https
 
 See [CONFERENCE.md](CONFERENCE.md) for window capture, mix-minus and dynamics, [SHARING.md](SHARING.md) for signing and notarization, [REMOTE.md](REMOTE.md) for the Wi-Fi remote, and [RECORDING.md](RECORDING.md) for recording.
 
-## Need commercial-grade weather?
+## Contact Jim for upgraded weather
 
-The live weather in Vectis Studio runs on the Meteomatics weather API. If you want commercial-grade weather data for your broadcasts, products or operations, talk to Jim about it: [meet Jim on the Meteomatics experts page](https://www.meteomatics.com/en/experts/jim-robinson/?utm_source=github&utm_medium=readme&utm_campaign=vectis-studio&utm_content=commercial-weather). On that page, click the **Expert Call** button to reach out.
+The live weather in Vectis Studio runs on Meteomatics weather data. If you want upgraded, commercial-grade weather for your own broadcasts, products or operations, reach out to Jim directly: [Jim Robinson on the Meteomatics experts page](https://www.meteomatics.com/en/experts/jim-robinson/?utm_source=github&utm_medium=readme&utm_campaign=vectis-studio&utm_content=contact-jim). On that page, click **Expert Call** to get in touch.
 
 ## Legal
 
