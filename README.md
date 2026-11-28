@@ -4,7 +4,7 @@
 
 Vectis Studio is a live-production switcher for macOS built on NDI. It has the feel of a hardware switcher: Preview/Program buses, cut, auto transition, T-bar, DSKs, DDR players, a real mixer. It is also as easy to start with as OBS: install it, open it, and go live to YouTube or Facebook. There is no rack, no licence dongle and no scene-collection wizard.
 
-![Vectis Studio: preview and program monitors, switcher row, DDR players, music, weather, mixer and lower thirds](docs/screenshot.jpg)
+![Vectis Studio running a demo show: six inputs, preview and program, keyers, players, music, mixer, lower thirds, streaming and recording](docs/screenshot.jpg)
 
 ## Why a hybrid?
 
