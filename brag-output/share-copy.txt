@@ -1,0 +1,3 @@
+Built a full NDI video switcher that runs in a browser tab: six inputs (NDI, webcams, web pages), two video players, music, two keyers, lower thirds, and live Meteomatics weather. The program goes out as NDI.
+
+Made in one conversation with Claude Code.

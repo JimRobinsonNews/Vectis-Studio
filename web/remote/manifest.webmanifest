@@ -1,0 +1,2 @@
+{"name":"Vectis Remote","short_name":"Vectis","start_url":"/","display":"standalone","background_color":"#0b0b0d","theme_color":"#0b0b0d","orientation":"any",
+ "icons":[{"src":"/assets/vectis-logo.png","sizes":"512x512","type":"image/png","purpose":"any"}]}

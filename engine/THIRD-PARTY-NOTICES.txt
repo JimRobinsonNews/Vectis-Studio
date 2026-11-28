@@ -1,0 +1,22 @@
+Vectis Studio — third-party software and services
+
+NDI® is a registered trademark of Vizrt NDI AB. Vectis Studio uses the NDI® SDK (https://ndi.video) under the NDI SDK License
+Agreement; libndi.dylib is distributed unmodified in object-code form as used by this application.
+
+Bundled libraries
+  libjpeg-turbo      BSD-3-Clause / IJG / Zlib   https://libjpeg-turbo.org
+  OpenSSL 3          Apache-2.0                  https://www.openssl.org
+  cpp-httplib        MIT                         https://github.com/yhirose/cpp-httplib
+  nlohmann/json      MIT                         https://github.com/nlohmann/json
+  qrcode-generator   MIT (Kazuhiko Arase)        https://github.com/kazuhikoarase/qrcode-generator
+  (NDI's own third-party notices: see libndi_licenses.txt)
+
+Services used when configured by the user
+  Meteomatics weather API (https://www.meteomatics.com) — requires the user's own Meteomatics account; the login is stored only
+  on the user's Mac in ~/.vectis-studio/meteomatics.json. Forecast graphics carry "Weather powered by Meteomatics".
+  api.zippopotam.us — free ZIP-code lookup used to find a place name and coordinates.
+
+Live streaming
+  Vectis Studio publishes the program feed over RTMP/RTMPS using the system's VideoToolbox (H.264) and AudioToolbox (AAC) encoders.
+  YouTube and Facebook are trademarks of their respective owners; stream keys are entered by the user and stored only in
+  ~/.vectis-studio/streams.json (mode 0600) on that user's Mac.

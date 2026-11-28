@@ -1,0 +1,61 @@
+<!doctype html><html><head><meta charset="utf-8"><title>5-day forecast</title>
+<style>
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;color:#fff;font-family:-apple-system,"SF Pro Display","Helvetica Neue",sans-serif}
+#bg{position:absolute;inset:0;transition:background 1s}
+.glow{position:absolute;width:1400px;height:1400px;left:260px;top:-700px;background:radial-gradient(circle,rgba(255,255,255,.14),transparent 62%)}
+header{position:absolute;left:110px;right:110px;top:70px;display:flex;align-items:flex-end;justify-content:space-between;opacity:0;transform:translateY(-30px);transition:all .8s cubic-bezier(.2,.9,.2,1)}
+header .t1{font-size:34px;letter-spacing:.34em;font-weight:600;opacity:.75}
+header .t2{font-size:96px;font-weight:800;letter-spacing:-1px;line-height:1.05;margin-top:6px}
+.now{display:flex;align-items:center;gap:26px;padding:16px 36px 16px 22px;border-radius:26px;background:rgba(0,0,0,.28);border:2px solid rgba(255,255,255,.14)}
+.now .big{font-size:96px;font-weight:700;letter-spacing:-2px}.now .big small{font-size:44px;vertical-align:top}
+.now .l{font-size:30px;opacity:.9}.now .s{font-size:24px;opacity:.7;margin-top:4px}
+#cards{position:absolute;left:110px;right:110px;top:330px;bottom:130px;display:grid;grid-template-columns:repeat(5,1fr);gap:28px}
+.card{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:34px 18px 30px;border-radius:34px;
+  background:linear-gradient(180deg,rgba(255,255,255,.17),rgba(255,255,255,.06));border:2px solid rgba(255,255,255,.16);box-shadow:0 22px 50px rgba(0,0,0,.28);
+  opacity:0;transform:translateY(90px) scale(.96);transition:all .85s cubic-bezier(.2,.9,.2,1)}
+.card.today{background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,.1));border-color:rgba(255,255,255,.35)}
+.dow{font-size:46px;font-weight:800;letter-spacing:.12em}.date{font-size:26px;opacity:.65;margin-top:-6px}
+.hi{font-size:104px;font-weight:800;letter-spacing:-2px;line-height:1}.hi small{font-size:46px;vertical-align:top}
+.lo{font-size:50px;font-weight:600;opacity:.62;margin-top:-4px}
+.lab{font-size:30px;font-weight:600;opacity:.92;text-align:center}
+.pop{width:100%;display:flex;align-items:center;gap:12px;font-size:26px;opacity:.9}
+.pop .tr{flex:1;height:12px;border-radius:6px;background:rgba(255,255,255,.18);overflow:hidden}.pop .tr i{display:block;height:100%;background:linear-gradient(90deg,#6fc3ff,#2f8bff);border-radius:6px}
+footer{position:absolute;left:110px;right:110px;bottom:40px;display:flex;justify-content:space-between;align-items:center;font-size:24px;letter-spacing:.08em}
+footer .pw{display:flex;align-items:center;gap:18px;opacity:.9;font-weight:600;font-size:22px;letter-spacing:.18em}footer .pw img{height:54px;display:block}
+#upd{opacity:.6}
+.on header{opacity:1;transform:none}.on .card{opacity:1;transform:none}
+.on .card:nth-child(1){transition-delay:.15s}.on .card:nth-child(2){transition-delay:.27s}.on .card:nth-child(3){transition-delay:.39s}.on .card:nth-child(4){transition-delay:.51s}.on .card:nth-child(5){transition-delay:.63s}
+#msg{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:44px;opacity:.85;text-align:center;padding:0 200px}
+</style></head><body>
+<div id="bg"><div class="glow"></div></div>
+<header><div><div class="t1">5-DAY FORECAST</div><div class="t2" id="place">—</div></div>
+  <div class="now"><div id="nic"></div><div><div class="big" id="ntemp">--</div></div><div><div class="l" id="nlab"></div><div class="s" id="nsub"></div></div></div></header>
+<div id="cards"></div>
+<footer><span class="pw">WEATHER POWERED BY <img src="meteomatics-logo.png" alt="Meteomatics"></span><span id="upd"></span></footer>
+<div id="msg"></div>
+<script src="icons.js"></script><script src="common.js"></script>
+<script>
+const slot=parseInt(WXC.qs.get('slot')||'-1'),$=id=>document.getElementById(id);
+async function load(){
+  const W=await WXC.weather();if(!W)return;
+  if(W.status!=='ok'){const m=$('msg');m.style.display='flex';m.textContent=W.status==='nocreds'?'Weather: add your Meteomatics login in Vectis Studio':W.status==='nozip'?'Weather: enter a ZIP code in Vectis Studio':(W.error||'Loading weather…');return}
+  $('msg').style.display='none';
+  const u=W.unit==='C'?'°':'°',c=W.current||{};
+  const th=WX.theme(c.symbol||1,true);$('bg').style.background=`linear-gradient(160deg,${th[0]},${th[1]})`;
+  $('place').textContent=W.place;
+  $('nic').innerHTML=WX.icon(c.symbol||1,120);$('ntemp').innerHTML=(c.temp==null?'--':c.temp)+'<small>'+(W.unit==='C'?'°C':'°F')+'</small>';
+  $('nlab').textContent='Now · '+(c.label||'');$('nsub').textContent=[c.wind!=null?'Wind '+c.wind+(W.unit==='C'?' km/h':' mph'):'',c.humidity!=null?'Humidity '+c.humidity+'%':''].filter(Boolean).join('  ·  ');
+  const cards=$('cards'),sig=JSON.stringify(W.days);
+  if(cards.dataset.sig!==sig){cards.dataset.sig=sig;
+    cards.innerHTML=W.days.map((d,i)=>`<div class="card${i===0?' today':''}"><div style="text-align:center"><div class="dow">${i===0?'TODAY':d.dow.toUpperCase()}</div><div class="date">${d.date.slice(5).replace('-','/')}</div></div>
+      <div style="width:230px;height:230px">${WX.icon(d.symbol,230)}</div>
+      <div style="text-align:center"><div class="hi">${d.hi}<small>°</small></div><div class="lo">${d.lo}°</div></div>
+      <div class="lab">${d.label}</div>
+      <div class="pop"><span>💧</span><div class="tr"><i style="width:${Math.min(100,d.pop)}%"></i></div><span>${d.pop}%</span></div></div>`).join('');}
+  $('upd').textContent='Updated '+new Date(W.updated*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+}
+load();setInterval(load,15000);
+// animate in whenever this source is on program or preview (?slot=N is the input it's assigned to); always on in a plain browser
+const set=on=>document.body.classList.toggle('on',on);
+if(slot>=0)WXC.watch(s=>s.program===slot||s.preview===slot,set);else set(true);
+</script></body></html>

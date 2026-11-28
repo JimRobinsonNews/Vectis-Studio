@@ -1,0 +1,3 @@
+Type a ZIP code, get a weather broadcast. Vectis Studio turns live Meteomatics forecast data into a full-screen 5-day forecast and a live weather bug you can punch like any other source, with an animated icon for every sky.
+
+Forecast data by Meteomatics.

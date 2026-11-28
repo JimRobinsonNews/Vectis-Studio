@@ -1,0 +1,13 @@
+vendor/
+build/
+.DS_Store
+dist/
+node_modules/
+brag-output*/work/frames/
+brag-output*/work/test/
+brag-output*/work/stills/
+brag-output*/work/tiles/
+brag-output*/work/home/
+brag-output*/work/*.wav
+brag-output*/work/*.log
+brag-output*/work/

@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Weather bug</title>
+<style>
+html,body{margin:0;width:1920px;height:1080px;background:transparent;overflow:hidden;font-family:-apple-system,"SF Pro Display","Helvetica Neue",sans-serif}
+#bug{position:absolute;display:flex;flex-direction:column;gap:6px;padding:14px 34px 10px 20px;border-radius:22px;color:#fff;
+  background:linear-gradient(135deg,rgba(18,30,58,.94),rgba(10,16,34,.94));border:2px solid rgba(255,255,255,.16);
+  box-shadow:0 14px 40px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.18);opacity:0;transition:opacity .35s ease,transform .6s cubic-bezier(.2,.9,.2,1)}
+#bug.tr{top:64px;right:96px;transform:translateX(120px)}#bug.tl{top:64px;left:96px;transform:translateX(-120px)}
+#bug.br{bottom:64px;right:96px;transform:translateX(120px)}#bug.bl{bottom:64px;left:96px;transform:translateX(-120px)}
+#bug.on{opacity:1;transform:none}
+#bug .main{display:flex;align-items:center;gap:20px}
+.pw{display:flex;align-items:center;justify-content:flex-end;gap:10px;font-size:16px;font-weight:600;letter-spacing:.2em;opacity:.88;padding-left:124px}.pw img{height:32px;display:block}
+#ic{width:104px;height:104px;flex:none}
+#temp{font-size:92px;font-weight:700;letter-spacing:-2px;line-height:1}
+#temp small{font-size:40px;font-weight:600;vertical-align:top;margin-left:2px;opacity:.9}
+.meta{display:flex;flex-direction:column;gap:2px;padding-left:20px;border-left:2px solid rgba(255,255,255,.2);min-width:200px}
+#city{font-size:30px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+#sub{font-size:26px;opacity:.85;transition:opacity .4s}
+</style></head><body>
+<div id="bug" class="tr"><div class="main"><div id="ic"></div><div id="temp">--</div><div class="meta"><div id="city">WEATHER</div><div id="sub">&nbsp;</div></div></div>
+  <div class="pw">WEATHER POWERED BY <img src="meteomatics-logo.png" alt="Meteomatics"></div></div>
+<script src="icons.js"></script><script src="common.js"></script>
+<script>
+const bug=document.getElementById('bug'),pos=WXC.qs.get('pos')||'tr',dsk=parseInt(WXC.qs.get('dsk')||'-1');
+bug.className=pos;
+let W=null,alt=0,lastSym=null;
+async function load(){W=await WXC.weather();draw()}
+function draw(){
+  if(!W||W.status!=='ok'||!W.current)return;
+  const c=W.current,u=WXC.unit(W.unit);
+  document.getElementById('temp').innerHTML=(c.temp==null?'--':c.temp)+'<small>'+u.replace('C','').replace('F','')+'</small>';
+  document.getElementById('city').textContent=(W.place||'').split(',')[0];
+  const lines=[c.label||'',W.days&&W.days[0]?'Hi '+W.days[0].hi+'° · Lo '+W.days[0].lo+'°':'',c.wind!=null?'Wind '+c.wind+(W.unit==='C'?' km/h':' mph'):''].filter(Boolean);
+  document.getElementById('sub').textContent=lines[alt%lines.length]||'';
+  if(c.symbol!==lastSym){lastSym=c.symbol;document.getElementById('ic').innerHTML=WX.icon(c.symbol,104)}
+}
+setInterval(()=>{alt++;const s=document.getElementById('sub');s.style.opacity=0;setTimeout(()=>{draw();s.style.opacity=.85},400)},6000);
+load();setInterval(load,10000);
+// on-air follows DSK n (?dsk=0|1); with no ?dsk it is always visible (handy when previewing in a browser)
+if(dsk>=0)WXC.watch(s=>!!(s.dsk&&s.dsk[dsk]&&s.dsk[dsk].on),on=>bug.classList.toggle('on',on));else bug.classList.add('on');
+</script></body></html>

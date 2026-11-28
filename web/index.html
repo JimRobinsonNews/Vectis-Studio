@@ -1,0 +1,766 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Vectis Studio</title>
+<link rel="icon" href="/assets/favicon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#0b0b0d;--panel:#16171a;--line:#2a2b30;--fg:#dcdce0;--mut:#80828a;--red:#e5322d;--grn:#2fbf4a;--blu:#2b6fd6;--btn:#25262b}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:12px -apple-system,system-ui,sans-serif;user-select:none}
+body{display:flex;flex-direction:column;gap:8px;padding:8px;min-width:1180px}
+.bar{display:flex;align-items:center;gap:16px;padding:0 4px;color:var(--mut);letter-spacing:.1em;font-size:11px}
+.bar b{color:var(--fg);letter-spacing:.2em}
+.brand{display:flex;align-items:center;gap:11px}.brand img{width:30px;height:30px;display:block;filter:drop-shadow(0 2px 6px #000a)}
+.bar,.bar span,.bar b{white-space:nowrap}
+#out{overflow:hidden;text-overflow:ellipsis;min-width:0}
+@media (max-width:1560px){.bar .hintk{display:none}}
+.bar .brand b{font-size:13px;letter-spacing:.3em;background:linear-gradient(#f2f3f6,#8a8d97);-webkit-background-clip:text;background-clip:text;color:transparent}.bar .sp{flex:1}
+.ok{color:var(--grn)}.warn{color:#f0b429}
+button,select,input{font:inherit}
+.projname{color:var(--fg);letter-spacing:.04em;font-size:12px;font-weight:600;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.projname .dot{color:#f0b429}
+.legal{color:#4d4f57;font-size:10px;letter-spacing:.06em;text-align:center;padding:6px 0 2px}
+#rmModal{display:none;position:fixed;inset:0;background:#000b;z-index:50;align-items:center;justify-content:center}
+#rmModal.on{display:flex}.rmcard{width:min(520px,92vw);background:var(--panel);border:1px solid #3a3b42;border-radius:14px;padding:20px 22px;box-shadow:0 30px 80px #000c}
+.rmcard h2{margin:0 0 4px;font-size:15px;letter-spacing:.18em}.rmcard .sub{color:var(--mut);font-size:12px;line-height:1.5;margin-bottom:14px}
+.rmtog{display:flex;align-items:center;gap:12px;padding:12px;border-radius:10px;background:#0e0f11;border:1px solid var(--line);margin-bottom:12px}.rmtog b{flex:1;font-size:13px}
+.rmtog button{min-width:92px;padding:9px 0;border-radius:8px;border:1px solid #3a3b42;background:var(--btn);color:var(--fg);font-weight:800;letter-spacing:.08em}.rmtog button.on{background:var(--grn);border-color:#6fe07f;color:#06210c}
+#rmBody{display:none;grid-template-columns:150px 1fr;gap:18px;align-items:center}#rmBody.on{display:grid}
+#rmQr{background:#fff;border-radius:10px;padding:8px;width:150px;height:150px}#rmQr svg{width:100%;height:100%;display:block}
+.rmurl{font:13px ui-monospace,monospace;color:#cfe0ff;margin:2px 0;user-select:text;word-break:break-all}.rmpin{font:800 40px ui-monospace,monospace;letter-spacing:.18em;margin:8px 0 2px;user-select:text}
+.rmmeta{color:var(--mut);font-size:12px}.rmbtns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.rmerr{color:#f0b429;font-size:12px;margin-bottom:8px}
+/* monitors */
+.wall{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:start}
+.inputs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.cell{display:flex;flex-direction:column}
+.view{position:relative;background:#000;aspect-ratio:16/9;border:3px solid var(--line);cursor:pointer;overflow:hidden}
+.view canvas{width:100%;height:100%;display:block}
+.cell.pgm>.view{border-color:var(--red)}.cell.pvw>.view{border-color:var(--grn)}
+.tag{position:absolute;left:4px;top:3px;font-size:10px;font-weight:700;background:#000a;padding:1px 5px;border-radius:2px}
+.live{position:absolute;right:5px;top:5px;width:7px;height:7px;border-radius:50%;background:#444}.live.on{background:var(--grn)}
+.lab{text-align:center;color:var(--mut);margin-top:3px;font-size:11px;letter-spacing:.04em;min-height:16px}
+.lab select{width:100%;background:transparent;color:var(--fg);border:0;text-align:center;text-align-last:center;padding:1px 0;cursor:pointer;appearance:none;-webkit-appearance:none}
+.lab select:hover{color:#fff}.lab select option,.lab select optgroup{background:#222;color:#eee}
+.big .lab{font-size:12px;letter-spacing:.08em}
+/* VU overlay on every monitor */
+.vu{position:absolute;left:4px;bottom:4px;display:flex;gap:2px;height:46%;padding:2px;background:#000a;border-radius:2px;pointer-events:none}
+.vu .m{width:5px}
+.m{position:relative;background:#15161a;overflow:hidden}
+.m .fill{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(to top,#1f9d3a 0%,#2fbf4a 60%,#e8c21f 78%,#e5322d 92%)}
+.m .pk{position:absolute;left:0;right:0;height:2px;background:#fff}
+/* switcher row */
+.sw{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px;display:flex;gap:16px;align-items:stretch}
+.rows{display:flex;flex-direction:column;gap:8px;justify-content:center}
+.row{display:flex;align-items:center;gap:5px}.row .t{width:38px;color:var(--mut);font-weight:700;letter-spacing:.08em;font-size:11px}
+.key{width:44px;height:38px;border-radius:3px;background:var(--btn);border:1px solid #3a3b42;color:var(--fg);font-weight:600;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.key:hover{background:#30313a}
+.row.pgm .key.on{background:var(--red);border-color:#ff6a64;color:#fff}
+.row.pvw .key.on{background:var(--grn);border-color:#6fe07f;color:#06210c}
+.key.dim{opacity:.45}
+.trans{display:flex;gap:10px;align-items:center;border-left:1px solid var(--line);border-right:1px solid var(--line);padding:0 16px}
+.tb{display:flex;flex-direction:column;gap:7px}
+.tb .key{width:88px;height:40px;letter-spacing:.1em}
+#auto.on{background:var(--red);border-color:#ff6a64}
+.dur{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:11px}
+.dur input{width:60px;background:var(--btn);color:var(--fg);border:1px solid #3a3b42;border-radius:3px;padding:4px;text-align:right}
+.tbar{position:relative;width:46px;height:126px;touch-action:none;cursor:ns-resize}
+.tbar:before{content:"";position:absolute;left:21px;top:0;bottom:0;width:4px;background:#000;border:1px solid #3a3b42;border-radius:2px}
+.tbar .h{position:absolute;left:3px;width:40px;height:26px;margin-top:-13px;background:linear-gradient(#5a5c66,#33343b);border:1px solid #777;border-radius:3px;box-shadow:0 2px 4px #000a}
+.tbar .h:after{content:"";position:absolute;left:6px;right:6px;top:11px;height:3px;background:var(--red)}
+/* panels */
+.pn{background:#111215;border:1px solid var(--line);border-radius:6px;padding:8px 10px;display:flex;flex-direction:column;gap:7px;min-width:0}
+.sw .pn{flex:1;background:#111215}
+.pn .hd{display:flex;align-items:center;gap:8px}.pn .hd b{letter-spacing:.14em;font-size:11px}.pn .hd .sp{flex:1}
+.sb{font-weight:600;font-size:11px;color:var(--fg);background:var(--btn);border:1px solid #3a3b42;border-radius:3px;padding:5px 9px;cursor:pointer;white-space:nowrap}
+.sb:hover{background:#30313a}.sb.on{background:var(--blu);border-color:#6a9cf0}.sb.red.on{background:var(--red);border-color:#ff6a64}
+.nm2{color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.ctl2{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pn input[type=range]{flex:1;min-width:50px;accent-color:#6a9cf0}
+.pn label{color:var(--mut);font-size:11px;display:flex;align-items:center;gap:6px}
+.anch{display:grid;grid-template-columns:repeat(3,22px);grid-template-rows:repeat(3,15px);gap:3px}
+.anch button{border:1px solid #3a3b42;background:var(--btn);border-radius:2px;cursor:pointer;padding:0}.anch button.on{background:var(--blu)}
+/* lower row: DDRs left, mixer right */
+.low{display:grid;grid-template-columns:minmax(0,1fr) 820px;gap:8px;align-items:start}
+.ddrs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dtop{display:grid;grid-template-columns:42% 1fr;gap:8px}
+.dtop .cell{min-width:0}
+.list{height:100%;min-height:80px;max-height:110px;overflow-y:auto;background:#0b0c0e;border:1px solid var(--line);border-radius:3px}
+.list .it{display:flex;align-items:center;padding:3px 8px;cursor:pointer;gap:6px;white-space:nowrap;overflow:hidden}
+.list .it:hover{background:#1c1d22}.list .it.cur{background:#17304f;color:#fff}.list .it.pl>span:first-child:before{content:"▶ ";color:var(--grn)}
+.list .it .x{margin-left:auto;color:var(--mut);padding:0 4px}.list .it .x:hover{color:var(--red)}
+.list .empty{color:var(--mut);padding:8px;text-align:center}
+.prog{position:relative;height:12px;background:#0b0c0e;border:1px solid var(--line);border-radius:3px;cursor:pointer;overflow:hidden}
+.prog i{position:absolute;left:0;top:0;bottom:0;background:var(--blu)}
+.tm{display:flex;justify-content:space-between;color:var(--mut);font:11px ui-monospace,monospace;margin-top:-3px}
+/* music */
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:10px}
+.mlist{height:116px;max-height:none}
+.mctl{display:flex;flex-direction:column;gap:8px;justify-content:space-between}
+.mctl .ctl2{justify-content:center}
+.sb.big{font-size:14px;padding:6px 16px}
+.wxrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.wxrow input,.wxrow select{height:26px;background:#0b0c0e;color:var(--fg);border:1px solid #3a3b42;border-radius:3px;padding:0 6px}
+.wxrow label{display:flex;align-items:center;gap:6px;color:var(--mut)}
+#wxStat{color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}#wxStat.bad{color:#f0b429}#wxStat.ok{color:var(--fg)}
+#wxLogin{display:none}
+/* lower thirds */
+.seg{display:flex;border:1px solid #3a3b42;border-radius:4px;overflow:hidden}
+.seg button{background:var(--btn);color:var(--mut);border:0;border-right:1px solid #3a3b42;padding:5px 12px;font-weight:700;font-size:11px;letter-spacing:.06em;cursor:pointer}
+.seg button:last-child{border-right:0}.seg button.on{background:var(--blu);color:#fff}
+.badge{font-size:10px;font-weight:700;letter-spacing:.12em;padding:3px 8px;border-radius:3px;background:#2a2b30;color:var(--mut)}.badge.on{background:var(--red);color:#fff}
+.ltform{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end}
+.ltf{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ltf label{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:3px;color:var(--mut);font-size:10px;letter-spacing:.08em;text-transform:uppercase}
+.ltf input[type=text]{width:100%;box-sizing:border-box;height:28px;background:#0b0c0e;color:var(--fg);border:1px solid #3a3b42;border-radius:3px;padding:0 8px;font-size:13px;user-select:text}
+.sw2{display:flex;gap:6px;align-items:center}.sw2 i{width:20px;height:20px;border-radius:50%;cursor:pointer;border:2px solid transparent;box-sizing:border-box}.sw2 i.on{border-color:#fff}
+.ltbtns{display:flex;flex-direction:column;gap:6px}
+.ltbtns .sb{min-width:96px;padding:9px 0;font-size:13px;letter-spacing:.1em}
+.mem{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.chip{position:relative;display:flex;align-items:center;gap:6px;min-width:0;padding:6px 6px 6px 8px;background:#0b0c0e;border:1px solid var(--line);border-radius:4px;cursor:pointer}
+.chip:hover{border-color:#4a4b52}.chip .n{color:var(--mut);font-weight:700;font-size:11px}
+.chip .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}.chip.empty .t{color:#555}
+.chip .t small{display:block;color:var(--mut);font-size:9px;letter-spacing:.06em;text-transform:uppercase}
+.chip button{background:var(--btn);border:1px solid #3a3b42;border-radius:3px;color:var(--mut);font-size:11px;padding:2px 5px;cursor:pointer}.chip button:hover{color:#fff}
+.chip .ac{width:4px;align-self:stretch;border-radius:2px}
+.st .dest{display:grid;grid-template-columns:22px 92px 1fr 150px;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}
+.st .dest:first-of-type{border-top:0}
+.st .dest input[type=checkbox]{width:16px;height:16px;accent-color:var(--red)}
+.st .dest .nm3{font-weight:700;letter-spacing:.04em}
+.st .dest input[type=text],.st .dest input[type=password]{width:100%;height:26px;background:#0b0c0e;color:var(--fg);border:1px solid #3a3b42;border-radius:3px;padding:0 8px;font-size:12px;user-select:text}
+.st .dest .url{grid-column:3 / 5;margin-top:-2px}
+.chipst{font-size:10px;font-weight:700;letter-spacing:.08em;text-align:right;color:var(--mut)}
+.chipst.live{color:var(--red)}.chipst.live:before{content:"● "}.chipst.err{color:#f0b429;font-weight:600;letter-spacing:0;white-space:normal;line-height:1.25}.chipst.con{color:#9bb7ff}
+.golive{min-width:150px;padding:9px 0;font-size:13px;letter-spacing:.1em}
+.golive.live{background:var(--red);border-color:#ff6a64;color:#fff}
+.sthint{color:var(--mut);font-size:10.5px;line-height:1.5}
+#liveTag.on{color:#fff;background:var(--red);padding:2px 9px;border-radius:3px;font-weight:700;letter-spacing:.12em}
+.rec .hd{flex-wrap:wrap}.recbtn{min-width:120px;padding:9px 0;font-size:13px;letter-spacing:.1em}.recbtn.on{background:var(--red);border-color:#ff6a64;color:#fff}
+.cliplist{max-height:196px;overflow-y:auto;border:1px solid var(--line);border-radius:6px;background:#0b0c0e}
+.clip{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:6px 8px;border-top:1px solid var(--line)}.clip:first-child{border-top:0}
+.clip .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.clip .cmeta{color:var(--mut);font-size:10.5px;margin-top:1px}
+.clip .acts{display:flex;gap:4px}.clip .acts button{background:var(--btn);border:1px solid #3a3b42;border-radius:4px;color:var(--fg);font-size:11px;padding:4px 7px;cursor:pointer;white-space:nowrap}.clip .acts button:hover{background:#34353b}
+.clip.isrec .nm{color:var(--red)}.clipempty{color:var(--mut);padding:14px;text-align:center;font-size:12px}
+#recTag.on{color:#fff;background:#8a1f1c;padding:2px 9px;border-radius:3px;font-weight:700;letter-spacing:.12em}
+/* mixer */
+.mixwrap{display:flex;flex-direction:column;gap:6px;min-width:0;width:820px}
+.mon{display:flex;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+.mon select{flex:1;min-width:0;height:26px;background:#0b0c0e;color:var(--fg);border:1px solid #3a3b42;border-radius:3px;padding:0 4px}
+.mon label{display:flex;align-items:center;gap:6px;color:var(--mut)}.mon input{width:90px;accent-color:#6a9cf0}
+.mixer{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 10px;display:flex;gap:6px;align-items:flex-start}
+.ch{display:flex;flex-direction:column;align-items:center;gap:5px;width:46px}
+.ch.aux{width:58px}.ch.master{width:62px}
+.ch .cn{color:var(--mut);font-size:10px;letter-spacing:.05em;height:18px;display:flex;align-items:center;max-width:100%}
+.ch.master .cn{color:var(--red);font-weight:700}
+.ch select{width:100%;height:18px;background:#0b0c0e;color:var(--fg);border:1px solid #3a3b42;border-radius:3px;font-size:9px;padding:0 2px;text-overflow:ellipsis}
+.fm{display:flex;gap:5px;height:158px}
+.fader{position:relative;width:22px;height:100%;cursor:ns-resize;touch-action:none}
+.fader:before{content:"";position:absolute;left:10px;top:4px;bottom:4px;width:3px;background:#000;border:1px solid #3a3b42;border-radius:2px}
+.fader .kn{position:absolute;left:1px;width:20px;height:12px;margin-top:-6px;background:linear-gradient(#6a6c77,#3a3b43);border:1px solid #888;border-radius:2px;box-shadow:0 1px 3px #000a}
+.fader .kn:after{content:"";position:absolute;left:3px;right:3px;top:5px;height:2px;background:#ddd}
+.fader.muted .kn{opacity:.4}
+.mt{display:flex;gap:2px;height:100%;padding:2px;background:#000;border:1px solid var(--line);border-radius:2px}
+.mt .m{width:7px}
+.db{color:var(--mut);font:10px ui-monospace,monospace;height:12px}
+.mu{width:100%;padding:3px 0;font-size:10px;font-weight:700;background:var(--btn);border:1px solid #3a3b42;color:var(--mut);border-radius:3px;cursor:pointer}
+.mu.on{background:var(--red);color:#fff;border-color:#ff6a64}
+.sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
+</style></head><body>
+<div class="bar"><span class="brand"><img src="/assets/vectis-logo.png" alt=""><b>VECTIS STUDIO</b></span><span id="proj" class="projname">Untitled</span><button class="sb" id="pNew">New</button><button class="sb" id="pOpen">Open…</button><button class="sb" id="pSave">Save</button><button class="sb" id="pSaveAs">Save As…</button><button class="sb" id="rmBtn" title="Control Vectis Studio from a phone or tablet on this Wi-Fi">📱 Remote</button><span id="out">NDI OUT —</span><span id="perm" class="warn"></span><span id="liveTag"></span><span id="recTag"></span><span class="sp"></span><span class="hintk">1–8 preview · Shift+1–8 cut · Space CUT · Enter AUTO</span><span id="conn">CONNECTING…</span></div>
+
+<div class="wall">
+  <div class="inputs" id="inputs"></div>
+  <div class="cell big pvw"><div class="view"><span class="tag">PVW</span><canvas width="960" height="540" id="c8"></canvas></div><div class="lab" id="pvwLab">PREVIEW</div></div>
+  <div class="cell big pgm"><div class="view"><span class="tag">PGM</span><canvas width="960" height="540" id="c9"></canvas></div><div class="lab" id="pgmLab">PROGRAM</div></div>
+</div>
+
+<div class="sw" id="sw">
+  <div class="rows">
+    <div class="row pgm" id="rowPgm"><span class="t">PGM</span></div>
+    <div class="row pvw" id="rowPvw"><span class="t">PREV</span></div>
+  </div>
+  <div class="trans">
+    <div class="tb">
+      <button class="key" id="cut">CUT</button>
+      <button class="key" id="auto">AUTO</button>
+      <div class="dur">MIX <input id="dur" type="number" min="100" max="5000" step="100" value="1000"> ms</div>
+    </div>
+    <div class="tbar" id="tbar"><div class="h" id="th" style="top:0"></div></div>
+  </div>
+</div>
+
+<div class="low">
+  <div class="ddrs" id="ddrs"></div>
+  <div class="mixwrap"><div class="mixer" id="mixer"></div>
+    <div class="mon"><button class="sb red" id="monOn" title="Listen to the program mix on a local output. Use headphones if a mic is in the room — speakers will feed back.">🎧 Monitor program</button>
+      <select id="monDev"></select><label>Vol <input type="range" id="monVol" min="0" max="100"></label><span id="monErr" class="warn"></span></div>
+    <div class="pn" id="ltPanel"></div>
+    <div class="pn" id="stPanel"></div>
+    <div class="pn" id="recPanel"></div></div>
+</div>
+
+<div id="rmModal"><div class="rmcard"><h2>REMOTE CONTROL</h2><div class="sub">Control switching, volume and lower thirds from a phone or tablet on the same Wi-Fi. No video is sent to the remote — just buttons and faders.</div>
+  <div class="rmtog"><b id="rmState">Remote control is off</b><button id="rmToggle">TURN ON</button></div><div class="rmerr" id="rmErr"></div>
+  <div id="rmBody"><div id="rmQr"></div><div><div class="rmmeta">Open on your phone:</div><div id="rmUrls"></div><div class="rmmeta" style="margin-top:8px">Then enter this PIN once:</div><div class="rmpin" id="rmPin">------</div><div class="rmmeta" id="rmDev"></div></div></div>
+  <div class="rmbtns" id="rmBtns" style="display:none"><button class="sb" id="rmNew">New PIN</button><button class="sb" id="rmRevoke">Disconnect all devices</button></div>
+  <div class="rmmeta" style="margin-top:14px;line-height:1.5">Only people on your Wi-Fi who know the PIN can connect, and the remote can never change settings or see stream keys. macOS may ask once to allow incoming connections — choose Allow. Tip: on iPhone/iPad use Share → Add to Home Screen for a full-screen remote.</div>
+  <div class="rmbtns" style="justify-content:flex-end"><button class="sb" id="rmClose">Close</button></div></div></div>
+<div class="legal">NDI® is a registered trademark of Vizrt NDI AB. · Weather data: Meteomatics</div>
+<script src="/assets/qrcode.js"></script>
+<script>
+const NI=6,ND=2,NS=8,NA=4,NM=NS+NA,NC=NM+1,KN=['1','2','3','4','5','6','D1','D2'];
+const $=id=>document.getElementById(id);
+const post=c=>fetch('/api/cmd',{method:'POST',body:JSON.stringify(c)}).catch(()=>{});
+const mk=(tag,cls,html)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e};
+const esc=x=>String(x).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+const browse=async(kind,multiple)=>{try{return (await (await fetch('/api/browse',{method:'POST',body:JSON.stringify({kind,multiple})})).json()).paths}catch(e){return[]}};
+async function askWeb(){
+  const u=prompt('Web page URL (https://…) — leave blank to choose a local .html file','https://');
+  if(u===null)return null;
+  if(u.trim()&&u.trim()!=='https://')return 'web:'+u.trim();
+  const p=await browse('html',false);return p.length?'web:'+p[0]:null;
+}
+
+// ---- meters (bars + peak hold) ----
+const meters=[];
+function addMeter(parent,src,cls){
+  const el=mk('div',cls);
+  el.innerHTML='<div class="m"><div class="fill"></div><div class="pk"></div></div><div class="m"><div class="fill"></div><div class="pk"></div></div>';
+  parent.append(el);
+  meters.push({fills:[...el.querySelectorAll('.fill')],pks:[...el.querySelectorAll('.pk')],src,hold:[0,0],pk:[0,0],pkT:[0,0]});
+}
+function tickMeters(now){
+  if(S)for(const m of meters){
+    const lv=S.levels[typeof m.src==='function'?m.src():m.src]||[0,0];
+    for(let c=0;c<2;c++){
+      const v=lv[c];
+      m.hold[c]=v>m.hold[c]?v:Math.max(v,m.hold[c]-0.012);
+      if(v>=m.pk[c]){m.pk[c]=v;m.pkT[c]=now}else if(now-m.pkT[c]>900)m.pk[c]=Math.max(v,m.pk[c]-0.01);
+      m.fills[c].style.height=(m.hold[c]*100)+'%';m.pks[c].style.bottom=(m.pk[c]*100)+'%';
+    }
+  }
+  requestAnimationFrame(tickMeters);
+}
+
+// ---- monitors: 6 input tiles ----
+const cells=[],keysP=[],keysV=[];
+for(let i=0;i<NI;i++){
+  const c=mk('div','cell');
+  c.innerHTML=`<div class="view"><span class="tag">${i+1}</span><span class="live"></span><canvas width="480" height="270" id="c${i}"></canvas></div><div class="lab"><select></select></div>`;
+  const v=c.querySelector('.view');
+  v.onclick=()=>post({cmd:'preview',slot:i});v.ondblclick=()=>post({cmd:'program',slot:i});
+  addMeter(v,i,'vu');
+  const sel=c.querySelector('select');
+  sel.onchange=async e=>{let val=e.target.value;
+    if(val==='__web__'){val=await askWeb();if(val===null){sel.dataset.sig='';return}}
+    post({cmd:'assign',slot:i,source:val})};
+  $('inputs').append(c);cells.push(c);
+}
+addMeter($('c8').parentNode,()=>S?S.preview:0,'vu');
+addMeter($('c9').parentNode,NC,'vu');
+for(let i=0;i<NS;i++){
+  const kp=mk('button','key',KN[i]);kp.onclick=()=>post({cmd:'program',slot:i});$('rowPgm').append(kp);keysP.push(kp);
+  const kv=mk('button','key',KN[i]);kv.onclick=()=>post({cmd:'preview',slot:i});$('rowPvw').append(kv);keysV.push(kv);
+}
+
+// ---- DSK panels (on the switcher row) ----
+const dsk=[];
+for(let n=0;n<2;n++){
+  const el=mk('div','pn');
+  const an=['tl','t','tr','l','c','r','bl','b','br'].map(a=>['t','b','l','r'].includes(a)?`<span></span>`:`<button data-an="${a}"></button>`).join('');
+  el.innerHTML=`<div class="hd"><b>DSK ${n+1}</b><span class="nm2" data-r="name">empty</span><button class="sb red" data-a="on" style="min-width:70px">OFF</button></div>
+  <div class="ctl2"><button class="sb" data-a="img">Image…</button><button class="sb" data-a="web">Web page…</button><button class="sb" data-a="none">Clear</button></div>
+  <div class="ctl2"><div class="anch">${an}</div><div style="flex:1;display:flex;flex-direction:column;gap:6px;min-width:90px"><label>Size <input type="range" min="2" max="100" data-r="scale"></label><label>Opacity <input type="range" min="0" max="100" data-r="op"></label></div></div>`;
+  const q=r=>el.querySelector(`[data-r=${r}]`),act=a=>el.querySelector(`[data-a=${a}]`);
+  const o={el,q,act,st:null};dsk.push(o);$('sw').append(el);
+  act('on').onclick=()=>post({cmd:'dsk',n,on:!(o.st&&o.st.on)});
+  act('img').onclick=async()=>{const p=await browse('image',false);if(p.length)post({cmd:'dsk',n,type:'image',src:p[0]})};
+  act('web').onclick=async()=>{const w=await askWeb();if(w)post({cmd:'dsk',n,type:'web',src:w.slice(4)})};
+  act('none').onclick=()=>post({cmd:'dsk',n,type:'none',src:'',on:false});
+  el.querySelectorAll('[data-an]').forEach(b=>b.onclick=()=>post({cmd:'dsk',n,anchor:b.dataset.an}));
+  q('scale').onchange=e=>post({cmd:'dsk',n,scale:e.target.value/100});
+  q('op').oninput=e=>post({cmd:'dsk',n,opacity:e.target.value/100});
+}
+
+// ---- DDR panels (left, with video monitors) ----
+const ddr=[];
+const fmt=t=>{t=Math.max(0,t||0);const m=Math.floor(t/60),s=Math.floor(t%60);return m+':'+String(s).padStart(2,'0')};
+for(let n=0;n<ND;n++){
+  const el=mk('div','pn'),slot=NI+n;
+  el.innerHTML=`<div class="hd"><b>DDR ${n+1}</b><span class="nm2" data-r="cur">—</span><button class="sb" data-a="add">+ Add files…</button><button class="sb" data-a="clear">Clear</button></div>
+  <div class="dtop"><div class="cell"><div class="view"><span class="tag">DDR ${n+1}</span><canvas width="480" height="270" id="c${slot}"></canvas></div></div><div class="list" data-r="list"></div></div>
+  <div><div class="prog" data-r="prog"><i data-r="bar" style="width:0"></i></div><div class="tm"><span data-r="pos">0:00</span><span data-r="rem">-0:00</span></div></div>
+  <div class="ctl2"><button class="sb" data-a="prev">⏮</button><button class="sb" data-a="play">▶ Play</button><button class="sb" data-a="stop">■ Stop</button><button class="sb" data-a="next">⏭</button><span style="flex:1"></span>
+  <button class="sb" data-a="loop">Loop</button></div>
+  <div class="ctl2"><button class="sb red" data-a="autoplay" title="Rewind and play when this DDR goes live; cue when it leaves">Auto-play on live</button></div>`;
+  const q=r=>el.querySelector(`[data-r=${r}]`),act=a=>el.querySelector(`[data-a=${a}]`);
+  const o={el,q,act,sig:'',n,cell:el.querySelector('.cell'),st:null};ddr.push(o);$('ddrs').append(el);
+  const v=el.querySelector('.view');addMeter(v,slot,'vu');
+  v.onclick=()=>post({cmd:'preview',slot});v.ondblclick=()=>post({cmd:'program',slot});
+  act('add').onclick=async()=>{const p=await browse('video',true);if(p.length)post({cmd:'ddr',n,op:'add',paths:p})};
+  act('clear').onclick=()=>post({cmd:'ddr',n,op:'clear'});
+  act('prev').onclick=()=>post({cmd:'ddr',n,op:'prev'});act('next').onclick=()=>post({cmd:'ddr',n,op:'next'});
+  act('stop').onclick=()=>post({cmd:'ddr',n,op:'stop'});
+  act('play').onclick=()=>post({cmd:'ddr',n,op:o.st&&o.st.playing?'pause':'play'});
+  act('loop').onclick=()=>post({cmd:'ddr',n,op:'loop',v:!(o.st&&o.st.loop)});
+  act('autoplay').onclick=()=>post({cmd:'ddr',n,op:'autoplay',v:!(o.st&&o.st.autoplay)});
+  q('prog').onclick=e=>{const r=q('prog').getBoundingClientRect();post({cmd:'ddr',n,op:'seek',frac:(e.clientX-r.left)/r.width})};
+}
+
+// ---- music player (under the DDRs): 5-row playlist, simple transport, auto-live ----
+const music=(()=>{
+  const el=mk('div','pn');el.style.gridColumn='1 / -1';
+  el.innerHTML=`<div class="hd"><b>MUSIC</b><span class="nm2" data-r="cur">—</span><button class="sb" data-a="add">+ Add songs…</button><button class="sb" data-a="clear">Clear</button></div>
+  <div class="mrow"><div class="list mlist" data-r="list"></div>
+   <div class="mctl"><div class="ctl2"><button class="sb big" data-a="prev">⏮</button><button class="sb big" data-a="play">▶</button><button class="sb big" data-a="next">⏭</button></div>
+    <div><div class="prog" data-r="prog"><i data-r="bar" style="width:0"></i></div><div class="tm"><span data-r="pos">0:00</span><span data-r="rem">-0:00</span></div></div>
+    <div class="ctl2"><button class="sb" data-a="loop">Loop</button><button class="sb red" data-a="autoplay" title="Start when the program feed goes live (a receiver connects); pause when the last one disconnects">Auto-live</button></div></div></div>`;
+  const q=r=>el.querySelector(`[data-r=${r}]`),act=a=>el.querySelector(`[data-a=${a}]`);
+  const o={el,q,act,sig:'',st:null};$('ddrs').append(el);
+  const cmd=c=>post({cmd:'music',...c});
+  act('add').onclick=async()=>{const p=await browse('audio',true);if(p.length)cmd({op:'add',paths:p})};
+  act('clear').onclick=()=>cmd({op:'clear'});
+  act('prev').onclick=()=>cmd({op:'prev'});act('next').onclick=()=>cmd({op:'next'});
+  act('play').onclick=()=>cmd({op:o.st&&o.st.playing?'pause':'play'});
+  act('loop').onclick=()=>cmd({op:'loop',v:!(o.st&&o.st.loop)});
+  act('autoplay').onclick=()=>cmd({op:'autoplay',v:!(o.st&&o.st.autoplay)});
+  q('prog').onclick=e=>{const r=q('prog').getBoundingClientRect();cmd({op:'seek',frac:(e.clientX-r.left)/r.width})};
+  o.cmd=cmd;return o;
+})();
+
+// ---- weather: ZIP, live bug (DSK) and fullscreen forecast (input) ----
+(()=>{
+  const el=mk('div','pn');el.style.gridColumn='1 / -1';
+  el.innerHTML=`<div class="hd"><b>WEATHER</b><span id="wxStat">—</span><button class="sb" id="wxKey" title="Meteomatics API login (stored only on this Mac)">API login…</button></div>
+  <div class="wxrow" id="wxLogin"><label>User <input id="wxUser" autocomplete="off" style="width:120px"></label><label>Password <input id="wxPass" type="password" autocomplete="off" style="width:140px"></label><button class="sb" id="wxSaveKey">Save login</button><span style="color:var(--mut)">Stored in ~/.vectis-studio/meteomatics.json — never in project files.</span></div>
+  <div class="wxrow"><label>ZIP <input id="wxZip" style="width:82px" placeholder="30303" maxlength="10"></label><label>Country <select id="wxCc"><option value="us">US</option><option value="ca">CA</option><option value="gb">GB</option><option value="au">AU</option><option value="de">DE</option><option value="fr">FR</option><option value="mx">MX</option></select></label>
+    <label>Units <select id="wxUnit"><option>F</option><option>C</option></select></label><button class="sb" id="wxApply">Apply</button></div>
+  <div class="wxrow"><span style="color:var(--mut)">Live bug →</span><button class="sb" data-bug="0">DSK 1</button><button class="sb" data-bug="1">DSK 2</button>
+    <label>corner <select id="wxPos"><option value="tr">top right</option><option value="tl">top left</option><option value="br">bottom right</option><option value="bl">bottom left</option></select></label>
+    <span style="width:14px"></span><span style="color:var(--mut)">5-day forecast →</span><label>input <select id="wxSlot"></select></label><button class="sb" id="wxFc">Set source</button></div>`;
+  $('ddrs').append(el);
+  const q=id=>el.querySelector('#'+id);
+  const origin='http://127.0.0.1:'+(location.port||80);
+  for(let i=0;i<NI;i++)q('wxSlot').append(new Option('Input '+(i+1),i));
+  let W=null,zipInit=false;
+  async function pull(){try{W=await (await fetch('/api/weather',{cache:'no-store'})).json()}catch(e){return} paint()}
+  function paint(){
+    if(!W)return;const st=q('wxStat');
+    if(!zipInit||(document.activeElement!==q('wxZip')&&q('wxZip').value!==(W.zip||''))){if(!zipInit||document.activeElement!==q('wxZip')){q('wxZip').value=W.zip||'';q('wxCc').value=W.country||'us';q('wxUnit').value=W.unit||'F';zipInit=true}}
+    st.className='';
+    if(W.status==='ok'){st.className='ok';const c=W.current||{};st.textContent=W.place+' · '+(c.temp!=null?c.temp+'°'+W.unit+' ':'')+(c.label||'')+' · updated '+new Date(W.updated*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}
+    else if(W.status==='loading')st.textContent='Loading weather…';
+    else{st.className='bad';st.textContent=W.error||'—'}
+    q('wxKey').classList.toggle('on',!W.hasCredentials);
+    q('wxKey').textContent=W.hasCredentials?'API login ✓':'API login…';
+  }
+  q('wxKey').onclick=()=>{const l=q('wxLogin');l.style.display=l.style.display==='flex'?'none':'flex'};
+  q('wxSaveKey').onclick=async()=>{
+    const user=q('wxUser').value.trim(),password=q('wxPass').value;if(!user||!password)return;
+    await fetch('/api/weather/config',{method:'POST',body:JSON.stringify({user,password})});
+    q('wxPass').value='';q('wxLogin').style.display='none';setTimeout(pull,1500);
+  };
+  q('wxApply').onclick=async()=>{
+    await fetch('/api/weather/config',{method:'POST',body:JSON.stringify({zip:q('wxZip').value.trim(),country:q('wxCc').value,unit:q('wxUnit').value})});
+    setTimeout(pull,1200);setTimeout(pull,3500);
+  };
+  q('wxZip').onkeydown=e=>{if(e.key==='Enter')q('wxApply').click()};
+  el.querySelectorAll('[data-bug]').forEach(b=>b.onclick=()=>{const n=+b.dataset.bug;
+    post({cmd:'dsk',n,type:'web',src:`${origin}/weather/bug.html?dsk=${n}&pos=${q('wxPos').value}`})});
+  q('wxFc').onclick=()=>{const k=+q('wxSlot').value;post({cmd:'assign',slot:k,source:`web:${origin}/weather/forecast.html?slot=${k}`})};
+  pull();setInterval(pull,5000);
+  // default the forecast target to the first empty input
+  const seedSlot=()=>{if(S){const k=S.slots.slice(0,NI).findIndex(x=>!x.source);if(k>=0)q('wxSlot').value=k;return true}};
+  const iv=setInterval(()=>{if(seedSlot())clearInterval(iv)},400);
+})();
+
+// ---- lower thirds / banner under the mixer: type, text, accent, take/clear, 4 memories ----
+const lt=(()=>{
+  const el=$('ltPanel'),ACC=['#2b6fd6','#e5322d','#2fbf4a','#f59e0b','#8b5cf6','#06b6d4','#e5e7eb'];
+  el.innerHTML=`<div class="hd"><b>LOWER THIRDS</b><span class="seg" id="ltType"><button data-t="lt1">1 LINE</button><button data-t="lt2">2 LINE</button><button data-t="banner">BANNER</button></span><span class="sp"></span><span class="badge" id="ltAir">OFF AIR</span></div>
+  <div class="ltform"><div class="ltf">
+    <label id="ltLabelW">Label (e.g. Breaking)<input type="text" id="ltLabel" maxlength="24" autocomplete="off"></label>
+    <label><span id="ltL1T">Line 1</span><input type="text" id="ltL1" maxlength="140" autocomplete="off" placeholder="Name or headline"></label>
+    <label id="ltL2W">Line 2<input type="text" id="ltL2" maxlength="120" autocomplete="off" placeholder="Title or description"></label>
+    <div class="sw2" id="ltAcc"></div></div>
+   <div class="ltbtns"><button class="sb red" id="ltTake">TAKE</button><button class="sb" id="ltClear">CLEAR</button></div></div>
+  <div class="mem" id="ltMem"></div>`;
+  const q=id=>el.querySelector('#'+id);
+  const F={type:'lt2',accent:ACC[0]};
+  const read=()=>({type:F.type,accent:F.accent,label:q('ltLabel').value,line1:q('ltL1').value,line2:q('ltL2').value});
+  const write=m=>{F.type=m.type||'lt2';F.accent=m.accent||ACC[0];q('ltLabel').value=m.label||'';q('ltL1').value=m.line1||'';q('ltL2').value=m.line2||'';layout()};
+  function layout(){
+    el.querySelectorAll('#ltType button').forEach(b=>b.classList.toggle('on',b.dataset.t===F.type));
+    q('ltLabelW').style.display=F.type==='banner'?'flex':'none';
+    q('ltL2W').style.display=F.type==='lt2'?'flex':'none';
+    q('ltL1T').textContent=F.type==='banner'?'Headline':F.type==='lt1'?'Text':'Line 1';
+    q('ltAcc').querySelectorAll('i').forEach(i=>i.classList.toggle('on',i.dataset.c===F.accent));
+    paint();
+  }
+  ACC.forEach(c=>{const i=document.createElement('i');i.dataset.c=c;i.style.background=c;i.onclick=()=>{F.accent=c;layout()};q('ltAcc').append(i)});
+  el.querySelectorAll('#ltType button').forEach(b=>b.onclick=()=>{F.type=b.dataset.t;layout()});
+  const take=()=>post({cmd:'lt',op:'take',...read()});
+  q('ltTake').onclick=take;q('ltClear').onclick=()=>post({cmd:'lt',op:'clear'});
+  el.querySelectorAll('input[type=text]').forEach(i=>i.onkeydown=e=>{if(e.key==='Enter')take()});
+  const mem=q('ltMem'),chips=[];
+  for(let i=0;i<4;i++){
+    const c=mk('div','chip empty');c.innerHTML=`<span class="n">${i+1}</span><span class="ac"></span><span class="t">empty</span><button title="Store the current text here">⤓</button>`;
+    c.onclick=e=>{if(e.target.tagName==='BUTTON')return;const m=S&&S.lt.mem[i];if(m)write(m)};
+    c.ondblclick=e=>{if(e.target.tagName==='BUTTON')return;const m=S&&S.lt.mem[i];if(m){write(m);take()}};
+    c.querySelector('button').onclick=e=>{e.stopPropagation();if(e.shiftKey&&S&&S.lt.mem[i])post({cmd:'lt',op:'forget',idx:i});else post({cmd:'lt',op:'store',idx:i,...read()})};
+    c.querySelector('button').title='Store current text here (Shift-click to clear)';
+    mem.append(c);chips.push(c);
+  }
+  let inited=false;
+  function paint(){
+    if(!S)return;const L=S.lt;
+    q('ltAir').textContent=L.on?'ON AIR':'OFF AIR';q('ltAir').classList.toggle('on',L.on);
+    const cur=read(),live=L.on&&['type','line1','line2','label','accent'].some(k=>cur[k]!==L[k]);
+    q('ltTake').textContent=L.on?(live?'UPDATE':'ON AIR'):'TAKE';q('ltTake').classList.toggle('on',L.on&&!live);
+    chips.forEach((c,i)=>{const m=L.mem[i];c.classList.toggle('empty',!m);
+      c.querySelector('.t').innerHTML=m?`${esc(m.line1||m.label||'(blank)')}<small>${m.type==='lt1'?'1 line':m.type==='banner'?'banner':'2 line'}</small>`:'empty';
+      c.querySelector('.ac').style.background=m?m.accent:'transparent'});
+  }
+  return {paint,init(L){if(inited)return;inited=true;write(L)}};
+})();
+
+// ---- audio mixer (right): faders + mute + meters ----
+const UNITY=60/66;                                   // fader position of 0 dB (range -60..+6 dB)
+const posToGain=p=>p<0.015?0:Math.pow(10,(p*66-60)/20);
+const gainToPos=g=>g<=0.0006?0:Math.min(1,(20*Math.log10(g)+60)/66);
+const dbText=p=>p<0.015?'-∞':((p*66-60)>=0?'+':'')+(p*66-60).toFixed(1);
+const chans=[];
+let draggingCh=-1;
+function addChannel(i){
+  const aux=i>=NS&&i<NM,master=i===NC;
+  if(master)$('mixer').append(mk('div','sep'));
+  const el=mk('div','ch'+(aux?' aux':'')+(master?' master':''));
+  const name=master?'MASTER':i<NI?'IN '+(i+1):i<NS?'DDR '+(i-NI+1):i===NM?'MUSIC':'';
+  el.innerHTML=`<div class="cn">${aux?'<select></select>':name}</div><div class="fm"><div class="fader"><div class="kn"></div></div><div class="mtw"></div></div><div class="db">0.0</div><button class="mu">MUTE</button>`;
+  const ch={i,el,fader:el.querySelector('.fader'),kn:el.querySelector('.kn'),db:el.querySelector('.db'),mu:el.querySelector('.mu'),pos:UNITY,sel:el.querySelector('select')};
+  addMeter(el.querySelector('.mtw'),i,'mt');
+  const setPos=(p,send)=>{ch.pos=p;ch.kn.style.top=((1-p)*100)+'%';ch.db.textContent=dbText(p);if(send)post({cmd:'gain',slot:i,v:posToGain(p)})};
+  ch.setPos=setPos;setPos(UNITY);
+  const fromEvent=e=>{const r=ch.fader.getBoundingClientRect();return Math.min(1,Math.max(0,1-(e.clientY-r.top-4)/(r.height-8)))};
+  let last=0;
+  ch.fader.onpointerdown=e=>{draggingCh=i;ch.fader.setPointerCapture(e.pointerId);setPos(fromEvent(e),true)};
+  ch.fader.onpointermove=e=>{if(draggingCh!==i)return;const n=performance.now();if(n-last>30){last=n;setPos(fromEvent(e),true)}else setPos(fromEvent(e),false)};
+  ch.fader.onpointerup=e=>{if(draggingCh===i){draggingCh=-1;setPos(fromEvent(e),true)}};
+  ch.fader.ondblclick=()=>setPos(UNITY,true);
+  ch.mu.onclick=()=>post({cmd:'mute',slot:i,v:!(S&&S.mute[i])});
+  if(aux)ch.sel.onchange=e=>post({cmd:'aux',k:i-NS,device:e.target.value});
+  $('mixer').append(el);chans.push(ch);
+}
+for(let i=0;i<=NC;i++)addChannel(i);
+
+// ---- projects ----
+async function project(op){
+  if((op==='new'||op==='open')&&S&&S.project.dirty&&!confirm('Discard unsaved changes to “'+S.project.name+'”?'))return;
+  try{const r=await (await fetch('/api/project',{method:'POST',body:JSON.stringify({op})})).json();if(!r.ok)alert(r.error||'Project error')}catch(e){alert('Project error')}
+}
+$('pNew').onclick=()=>project('new');$('pOpen').onclick=()=>project('open');
+$('pSave').onclick=()=>project('save');$('pSaveAs').onclick=()=>project('saveas');
+addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='s'){e.preventDefault();project(e.shiftKey?'saveas':'save')}});
+
+// ---- live streaming: YouTube / Facebook / custom RTMP ----
+const stm=(()=>{
+  const el=$('stPanel');el.classList.add('st');
+  el.innerHTML=`<div class="hd"><b>STREAM</b><span class="nm2" id="stInfo">Not live</span><select id="stQ" style="height:26px;background:#0b0c0e;color:var(--fg);border:1px solid #3a3b42;border-radius:3px;padding:0 6px"></select><button class="sb golive" id="stGo">GO LIVE</button></div>
+  <div id="stDests"></div>
+  <div class="sthint" id="stHint">Stream keys: YouTube Studio → Go live → Stream key · Facebook → Live Producer → Streaming software. Keys are saved only on this Mac.</div>`;
+  const q=id=>el.querySelector('#'+id);
+  let D=null,ST=null,built=false,busy=false;
+  const rows={};
+  async function api(path,body){try{return await (await fetch('/api/stream/'+path,{method:'POST',body:JSON.stringify(body||{})})).json()}catch(e){return{error:'Engine not reachable'}}}
+  function build(){
+    built=true;const box=q('stDests');
+    D.settings.dests.forEach(d=>{
+      const r=mk('div','dest');
+      r.innerHTML=`<input type="checkbox" title="Include in the stream"><span class="nm3">${esc(d.name)}</span><input type="password" autocomplete="off" spellcheck="false" placeholder="Stream key"><span class="chipst"></span>
+        ${d.id==='custom'?'<input type="text" class="url" placeholder="rtmp://server/app" spellcheck="false">':''}`;
+      const [cb,,key,chip]=r.children,url=r.querySelector('.url');
+      cb.onchange=()=>api('config',{dests:[{id:d.id,enabled:cb.checked}]}).then(refresh);
+      const saveKey=async()=>{const v=key.value.trim();if(!v)return;await api('config',{dests:[{id:d.id,key:v,enabled:true}]});key.value='';refresh()};
+      key.onchange=saveKey;key.onkeydown=e=>{if(e.key==='Enter')saveKey()};
+      if(url)url.onchange=()=>api('config',{dests:[{id:d.id,url:url.value.trim()}]}).then(refresh);
+      key.ondblclick=()=>{if(d.hasKey&&confirm('Remove the saved stream key for '+d.name+'?'))api('config',{dests:[{id:d.id,key:'',enabled:false}]}).then(refresh)};
+      rows[d.id]={r,cb,key,chip,url};box.append(r);
+    });
+    D.settings.presets.forEach(p=>q('stQ').append(new Option(p.label,p.id)));
+    q('stQ').onchange=()=>api('config',{quality:q('stQ').value}).then(refresh);
+  }
+  const fmtT=t=>{t=Math.floor(t);const h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=t%60;return (h?h+':':'')+String(m).padStart(h?2:1,'0')+':'+String(s).padStart(2,'0')};
+  function paint(){
+    if(!D)return;if(!built)build();
+    const live=D.status.live;
+    D.settings.dests.forEach(d=>{
+      const R=rows[d.id],rt=D.status.dests.find(x=>x.id===d.id),last=(D.status.last||[]).find(x=>x.id===d.id);
+      R.cb.checked=d.enabled;R.cb.disabled=live;R.key.disabled=live;if(R.url){R.url.disabled=live;if(document.activeElement!==R.url)R.url.value=d.url}
+      if(document.activeElement!==R.key)R.key.placeholder=d.hasKey?'Saved ('+d.keyHint+') — double-click to remove':'Stream key';
+      const c=R.chip;c.className='chipst';
+      if(live&&rt){if(rt.state==='live'){c.classList.add('live');c.textContent='LIVE · '+rt.kbps+' kbps'}else if(rt.state==='connecting'){c.classList.add('con');c.textContent='CONNECTING…'}else{c.classList.add('err');c.textContent=rt.error}}
+      else if(last&&last.error){c.classList.add('err');c.textContent=last.error}else c.textContent=d.enabled?(d.hasKey?'READY':'NEEDS KEY'):'';
+    });
+    q('stQ').value=D.settings.quality;q('stQ').disabled=live;
+    const go=q('stGo');go.textContent=live?'END STREAM':'GO LIVE';go.classList.toggle('live',live);
+    const st=D.status;
+    q('stInfo').textContent=live?`${st.video.w}×${st.video.h} · ${(st.video.kbps/1000).toFixed(1)} Mbps · ${fmtT(st.uptime)}`:'Not live';
+    $('liveTag').textContent=live?'● LIVE '+fmtT(st.uptime):'';$('liveTag').className=live?'on':'';
+  }
+  async function refresh(){try{D=await (await fetch('/api/stream',{cache:'no-store'})).json()}catch(e){return}paint()}
+  q('stGo').onclick=async()=>{
+    if(busy||!D)return;busy=true;
+    try{
+      if(D.status.live){await api('stop');}
+      else{
+        const names=D.settings.dests.filter(d=>d.enabled&&d.hasKey).map(d=>d.name);
+        if(!names.length){alert('Turn on a destination and paste its stream key first.');return}
+        if(!confirm('Go live now to: '+names.join(', ')+'?\nEverything on program, including audio, will be broadcast.'))return;
+        const r=await api('start');if(!r.ok)alert(r.error||'Could not start the stream');
+      }
+    }finally{busy=false;refresh()}
+  };
+  refresh();setInterval(refresh,1000);
+  return {refresh};
+})();
+
+// ---- remote control (phone / tablet over Wi-Fi) ----
+(()=>{
+  const m=$('rmModal');let timer=null,R=null;
+  const call=async b=>{try{R=await (await fetch('/api/remotectl',b?{method:'POST',body:JSON.stringify(b)}:{cache:'no-store'})).json()}catch(e){return}paint()};
+  function paint(){
+    if(!R)return;const on=R.enabled;
+    $('rmState').textContent=on?'Remote control is on':'Remote control is off';$('rmToggle').textContent=on?'TURN OFF':'TURN ON';$('rmToggle').classList.toggle('on',on);
+    $('rmErr').textContent=R.error||'';$('rmBody').classList.toggle('on',on);$('rmBtns').style.display=on?'flex':'none';
+    if(!on)return;
+    $('rmPin').textContent=R.pin.slice(0,3)+' '+R.pin.slice(3);$('rmDev').textContent=R.devices?R.devices+' device'+(R.devices===1?'':'s')+' paired':'No devices paired yet';
+    $('rmUrls').innerHTML=R.urls.map(u=>`<div class="rmurl">${esc(u)}</div>`).join('');
+    const first=R.urls.find(u=>!u.includes('.local'))||R.urls[0];
+    if(first&&$('rmQr').dataset.u!==first){$('rmQr').dataset.u=first;try{const q=qrcode(0,'M');q.addData(first);q.make();$('rmQr').innerHTML=q.createSvgTag({cellSize:4,margin:0})}catch(e){$('rmQr').textContent=''}}
+  }
+  $('rmBtn').onclick=()=>{m.classList.add('on');call();timer=setInterval(()=>call(),2000)};
+  $('rmClose').onclick=()=>{m.classList.remove('on');clearInterval(timer)};
+  m.onclick=e=>{if(e.target===m)$('rmClose').click()};
+  $('rmToggle').onclick=()=>call({enabled:!(R&&R.enabled)});
+  $('rmNew').onclick=()=>call({resetPin:true});
+  $('rmRevoke').onclick=()=>{if(confirm('Disconnect every paired phone and tablet? They will need the new PIN to reconnect.'))call({revokeAll:true})};
+})();
+
+// ---- recording + clips ----
+(()=>{
+  const el=$('recPanel');el.classList.add('rec');
+  el.innerHTML=`<div class="hd"><b>RECORD</b><span class="nm2" id="recInfo">Not recording</span><select id="recQ" style="height:26px;background:#0b0c0e;color:var(--fg);border:1px solid #3a3b42;border-radius:3px;padding:0 6px"></select><button class="sb recbtn" id="recGo">● REC</button></div>
+  <div class="hd"><span class="nm2" id="recDir">📁 …</span><button class="sb" id="recChange">Change folder…</button><button class="sb" id="recShow">Show in Finder</button></div>
+  <div id="recWarn" class="sthint" style="display:none;color:#f0b429">⚠ The last recording has no sound: the program mix was silent. Cameras carry no audio — unmute a microphone strip (AUX), or play music or a DDR, and watch the MASTER meter while recording.</div>
+  <div class="cliplist" id="clips"></div>`;
+  const q=id=>el.querySelector('#'+id);let D=null,built=false,busy=false,lastSound=Date.now();
+  setInterval(()=>{if(S&&S.levels&&S.levels[NC]&&(S.levels[NC][0]>0.04||S.levels[NC][1]>0.04))lastSound=Date.now()},150);
+  const api=async(path,body)=>{try{return await (await fetch('/api/record/'+path,{method:'POST',body:JSON.stringify(body||{})})).json()}catch(e){return{error:'Engine not reachable'}}};
+  const fmtT=t=>{t=Math.floor(t||0);const h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=t%60;return (h?h+':':'')+String(m).padStart(h?2:1,'0')+':'+String(s).padStart(2,'0')};
+  const fmtB=b=>b>1e9?(b/1e9).toFixed(2)+' GB':b>1e6?(b/1e6).toFixed(0)+' MB':(b/1e3).toFixed(0)+' KB';
+  const ago=m=>{const d=Date.now()/1000-m;return d<90?'just now':d<3600?Math.round(d/60)+' min ago':d<86400?Math.round(d/3600)+' h ago':new Date(m*1000).toLocaleDateString([], {month:'short',day:'numeric'})};
+  const short=p=>p.replace(/^\/Users\/[^/]+/,'~');
+  function paint(){
+    if(!D)return;const st=D.status,rec=st.recording;
+    if(!built){built=true;D.settings.presets.forEach(p=>q('recQ').append(new Option(p.label,p.id)));q('recQ').onchange=()=>api('config',{quality:q('recQ').value}).then(refresh)}
+    q('recQ').value=D.settings.quality;q('recQ').disabled=rec;q('recChange').disabled=rec;
+    q('recDir').textContent='📁 '+short(D.settings.dir)+(st.freeGB>=0?'  ·  '+st.freeGB.toFixed(0)+' GB free':'');
+    const quiet=rec&&S&&Date.now()-lastSound>3000&&st.seconds>3;
+    q('recInfo').textContent=rec?fmtT(st.seconds)+' · '+fmtB(st.bytes)+(quiet?'  ·  ⚠ NO SOUND in the program mix':''):(st.last&&st.last.error?st.last.error:'Not recording');
+    q('recInfo').style.color=quiet?'#f0b429':'';
+    q('recWarn').style.display=(!rec&&st.last&&st.last.silent&&st.last.seconds>2)?'block':'none';
+    q('recGo').textContent=rec?'■ STOP':'● REC';q('recGo').classList.toggle('on',rec);
+    $('recTag').textContent=rec?'● REC '+fmtT(st.seconds):'';$('recTag').className=rec?'on':'';
+    const sig=JSON.stringify(D.clips.map(c=>[c.path,c.bytes,c.duration,c.recording]))+Math.floor(Date.now()/60000);
+    if(q('clips').dataset.sig!==sig){q('clips').dataset.sig=sig;const L=q('clips');L.innerHTML=D.clips.length?'':'<div class="clipempty">No recordings yet — press ● REC to record the program.</div>';
+      D.clips.forEach(c=>{const r=mk('div','clip'+(c.recording?' isrec':''));
+        r.innerHTML=`<div style="min-width:0"><div class="nm">${esc(c.name.replace(/^Vectis Studio /,'').replace(/\.[^.]+$/,''))}</div><div class="cmeta">${c.recording?'recording…':fmtT(c.duration)+' · '+fmtB(c.bytes)+' · '+ago(c.modified)}</div></div>
+        <div class="acts">${c.recording?'':'<button data-a="open" title="Play in your default player">▶</button><button data-a="reveal" title="Show in Finder">📂</button><button data-a="d0" title="Add to DDR 1">→ DDR 1</button><button data-a="d1" title="Add to DDR 2">→ DDR 2</button><button data-a="trash" title="Move to Trash">🗑</button>'}</div>`;
+        r.querySelectorAll('button').forEach(b=>b.onclick=async()=>{const a=b.dataset.a;
+          if(a==='d0'||a==='d1'){await fetch('/api/cmd',{method:'POST',body:JSON.stringify({cmd:'ddr',n:+a[1],op:'add',paths:[c.path]})});b.textContent='added ✓';return}
+          if(a==='trash'&&!confirm('Move “'+c.name+'” to the Trash?'))return;
+          const r2=await api('clip',{op:a,path:c.path});if(!r2.ok&&r2.error)alert(r2.error);if(a==='trash')refresh()});
+        L.append(r)})}
+  }
+  async function refresh(){try{D=await (await fetch('/api/record',{cache:'no-store'})).json()}catch(e){return}paint()}
+  q('recGo').onclick=async()=>{if(busy||!D)return;busy=true;try{if(D.status.recording)await api('stop');else{const r=await api('start');if(!r.ok)alert(r.error||'Could not start recording')}}finally{busy=false;refresh()}};
+  q('recChange').onclick=async()=>{await api('folder');refresh()};
+  q('recShow').onclick=()=>{const c=D&&D.clips[0];if(c)api('clip',{op:'reveal',path:c.path});else alert('No recordings in the folder yet.')};
+  refresh();setInterval(refresh,1000);
+})();
+
+// ---- program monitor ----
+$('monOn').onclick=()=>post({cmd:'monitor',on:!(S&&S.monitor.on)});
+$('monDev').onchange=e=>post({cmd:'monitor',device:e.target.value});
+$('monVol').oninput=e=>post({cmd:'monitor',vol:e.target.value/100});
+
+// ---- T-bar + keys ----
+$('cut').onclick=()=>post({cmd:'cut'});
+$('auto').onclick=()=>post({cmd:'auto'});
+$('dur').onchange=e=>post({cmd:'duration',ms:+e.target.value});
+addEventListener('keydown',e=>{
+  if(['INPUT','SELECT'].includes(e.target.tagName))return;
+  if(e.code==='Space'){e.preventDefault();post({cmd:'cut'})}
+  else if(e.code==='Enter')post({cmd:'auto'});
+  else if(/^Digit[1-8]$/.test(e.code))post({cmd:e.shiftKey?'program':'preview',slot:+e.code.slice(5)-1});
+});
+let drag=false,tv=0;const tbar=$('tbar'),th=$('th');
+const setH=v=>th.style.top=(v*100)+'%';
+const tpos=e=>{const r=tbar.getBoundingClientRect();return Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))};
+let lastSend=0;
+tbar.onpointerdown=e=>{drag=true;tbar.setPointerCapture(e.pointerId);tv=tpos(e);setH(tv);post({cmd:'tbar',v:tv})};
+tbar.onpointermove=e=>{if(!drag)return;tv=tpos(e);setH(tv);const n=performance.now();if(n-lastSend>25){lastSend=n;post({cmd:'tbar',v:tv>0.985?1:tv})}};
+tbar.onpointerup=e=>{if(!drag)return;drag=false;if(tv>0.97){post({cmd:'tbar',v:1});tv=0}else post({cmd:'tbar',v:tv<0.03?0:tv})};
+
+// ---- state ----
+let S=null;
+const webName=v=>{try{return '🌐 '+new URL(v.slice(4)).host}catch(e){return '🌐 '+v.slice(4).split('/').pop()}};
+function render(s){
+  S=s;
+  $('auto').classList.toggle('on',s.transitioning);
+  if(document.activeElement!==$('dur'))$('dur').value=s.duration;
+  if(!drag)setH(s.progress);
+  const busy=s.transitioning;
+  const camName=id=>(s.cameras.find(c=>c.id===id)||{}).name;
+  // input tiles
+  cells.forEach((c,i)=>{
+    c.classList.toggle('pgm',s.program===i);c.classList.toggle('pvw',s.preview===i&&s.program!==i);
+    c.querySelector('.live').classList.toggle('on',s.slots[i].live);
+    const sel=c.querySelector('select');if(document.activeElement===sel)return;
+    const cur=s.slots[i].source,isWeb=cur.startsWith('web:'),isCam=cur.startsWith('cam:');
+    const ndi=[...new Set([...s.available,...(cur&&!isWeb&&!isCam?[cur]:[])])];
+    const sig=ndi.join('|')+'>'+cur+'>'+s.cameras.map(x=>x.id).join('|');
+    if(sel.dataset.sig!==sig){
+      let h=`<option value="">INPUT ${i+1} — choose source</option>`;
+      if(s.cameras.length||isCam)h+='<optgroup label="Cameras">'+s.cameras.map(x=>`<option value="cam:${esc(x.id)}">📷 ${esc(x.name)}</option>`).join('')
+        +(isCam&&!camName(cur.slice(4))?`<option value="${esc(cur)}">📷 (disconnected)</option>`:'')+'</optgroup>';
+      if(ndi.length)h+='<optgroup label="NDI sources">'+ndi.map(o=>`<option value="${esc(o)}">${esc(o)}</option>`).join('')+'</optgroup>';
+      h+='<optgroup label="Web">'+(isWeb?`<option value="${esc(cur)}">${esc(webName(cur))}</option>`:'')+'<option value="__web__">🌐 Web page / HTML file…</option></optgroup>';
+      sel.innerHTML=h;sel.value=cur;sel.dataset.sig=sig;
+    }
+  });
+  ddr.forEach((o,n)=>{o.cell.classList.toggle('pgm',s.program===NI+n);o.cell.classList.toggle('pvw',s.preview===NI+n&&s.program!==NI+n)});
+  keysP.forEach((k,i)=>{k.classList.toggle('on',s.program===i);k.classList.toggle('dim',busy)});
+  keysV.forEach((k,i)=>{k.classList.toggle('on',s.preview===i);k.classList.toggle('dim',busy)});
+  const name=i=>i>=NI?'DDR '+(i-NI+1):(s.slots[i].source?(s.slots[i].source.startsWith('web:')?webName(s.slots[i].source):s.slots[i].source.startsWith('cam:')?'📷 '+(camName(s.slots[i].source.slice(4))||'camera'):s.slots[i].source):'INPUT '+(i+1));
+  $('pvwLab').textContent='PREVIEW ('+name(s.preview)+')';
+  $('pgmLab').textContent='PROGRAM ('+name(s.program)+')';
+  $('proj').innerHTML='📁 '+esc(s.project.name)+(s.project.dirty?' <span class="dot" title="Unsaved changes">●</span>':'');$('proj').title=s.project.path||'Not saved yet';
+  // output status + permission hints
+  $('out').innerHTML=`NDI OUT <span class="${s.out.connections?'ok':''}">●</span> ${esc(s.out.name)} · ${s.out.connections} viewer${s.out.connections===1?'':'s'}`;
+  const needCam=s.slots.some(x=>x.source.startsWith('cam:')),needMic=s.aux.some(x=>x);
+  let w='';
+  if(needCam&&s.access.camera===2)w+='Camera access is off — enable Vectis Studio in System Settings › Privacy & Security › Camera. ';
+  if(needMic&&s.access.mic===2)w+='Microphone access is off — enable Vectis Studio in System Settings › Privacy & Security › Microphone.';
+  $('perm').textContent=w;
+  lt.init(s.lt);lt.paint();
+  // program monitor
+  $('monOn').classList.toggle('on',s.monitor.on);
+  if(document.activeElement!==$('monVol'))$('monVol').value=s.monitor.vol*100;
+  if(document.activeElement!==$('monDev')){
+    const sig=s.monitor.device+'|'+s.outputs.map(o=>o.id).join('|');
+    if($('monDev').dataset.sig!==sig){
+      $('monDev').innerHTML='<option value="">System default output</option>'+s.outputs.map(o=>`<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('');
+      $('monDev').value=s.monitor.device;$('monDev').dataset.sig=sig;
+    }
+  }
+  $('monErr').textContent=s.monitor.error?'Output error '+s.monitor.error:'';
+  // mixer
+  chans.forEach(ch=>{
+    if(draggingCh!==ch.i){const p=gainToPos(s.gain[ch.i]);if(Math.abs(p-ch.pos)>0.002)ch.setPos(p)}
+    ch.mu.classList.toggle('on',s.mute[ch.i]);ch.fader.classList.toggle('muted',s.mute[ch.i]);
+    if(ch.sel&&document.activeElement!==ch.sel){
+      const k=ch.i-NS,cur=s.aux[k],sig=cur+'|'+s.mics.map(m=>m.id).join('|');
+      if(ch.sel.dataset.sig!==sig){
+        ch.sel.innerHTML=`<option value="">AUX ${k+1}</option>`+s.mics.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')
+          +(cur&&!s.mics.some(m=>m.id===cur)?`<option value="${esc(cur)}">(disconnected)</option>`:'');
+        ch.sel.value=cur;ch.sel.dataset.sig=sig;
+      }
+      const m=s.mics.find(m=>m.id===cur);ch.sel.title=m?m.name:'Audio input '+(k+1);
+    }
+  });
+  // DDR panels
+  ddr.forEach((o,n)=>{
+    const d=s.ddr[n];o.st=d;
+    const sig=d.clips.join('|')+'#'+d.cur+'#'+d.playing;
+    if(o.sig!==sig){
+      o.sig=sig;const L=o.q('list');
+      L.innerHTML=d.clips.length?'':'<div class="empty">No clips — “+ Add files…”</div>';
+      d.clips.forEach((c,i)=>{
+        const it=mk('div','it'+(i===d.cur?' cur':'')+(i===d.cur&&d.playing?' pl':''));
+        it.append(mk('span',null,''),mk('span','x','✕'));it.firstChild.textContent=(i+1)+'. '+c;
+        it.onclick=()=>post({cmd:'ddr',n,op:'cue',idx:i});it.ondblclick=()=>post({cmd:'ddr',n,op:'playidx',idx:i});
+        it.querySelector('.x').onclick=e=>{e.stopPropagation();post({cmd:'ddr',n,op:'remove',idx:i})};
+        L.append(it);
+      });
+    }
+    o.q('cur').textContent=d.cur>=0?d.clips[d.cur]:'—';
+    o.q('bar').style.width=(d.dur>0?d.pos/d.dur*100:0)+'%';
+    o.q('pos').textContent=fmt(d.pos);o.q('rem').textContent='-'+fmt(d.dur-d.pos);
+    o.act('play').textContent=d.playing?'⏸ Pause':'▶ Play';
+    o.act('loop').classList.toggle('on',d.loop);o.act('autoplay').classList.toggle('on',d.autoplay);
+  });
+  // music
+  {
+    const m=s.music,o=music;o.st=m;
+    const sig=m.clips.join('|')+'#'+m.cur+'#'+m.playing;
+    if(o.sig!==sig){
+      o.sig=sig;const L=o.q('list');
+      L.innerHTML=m.clips.length?'':'<div class="empty">No songs — “+ Add songs…”</div>';
+      m.clips.forEach((c,i)=>{
+        const it=mk('div','it'+(i===m.cur?' cur':'')+(i===m.cur&&m.playing?' pl':''));
+        it.append(mk('span',null,''),mk('span','x','✕'));it.firstChild.textContent=(i+1)+'. '+c.replace(/\.[^.]+$/,'');
+        it.onclick=()=>o.cmd({op:'playidx',idx:i});
+        it.querySelector('.x').onclick=e=>{e.stopPropagation();o.cmd({op:'remove',idx:i})};
+        L.append(it);
+      });
+    }
+    o.q('cur').textContent=m.cur>=0?m.clips[m.cur].replace(/\.[^.]+$/,''):'—';
+    o.q('bar').style.width=(m.dur>0?m.pos/m.dur*100:0)+'%';
+    o.q('pos').textContent=fmt(m.pos);o.q('rem').textContent='-'+fmt(m.dur-m.pos);
+    o.act('play').textContent=m.playing?'⏸':'▶';
+    o.act('loop').classList.toggle('on',m.loop);o.act('autoplay').classList.toggle('on',m.autoplay);
+  }
+  // DSK panels
+  dsk.forEach((o,n)=>{
+    const k=s.dsk[n];o.st=k;
+    o.act('on').textContent=k.on?'ON AIR':'OFF';o.act('on').classList.toggle('on',k.on);
+    o.q('name').textContent=k.type==='none'?'empty':(k.type==='web'?'🌐 ':'🖼 ')+(k.type==='web'?k.src:k.name);
+    o.el.querySelectorAll('[data-an]').forEach(b=>b.classList.toggle('on',b.dataset.an===k.anchor));
+    const sc=o.q('scale'),op=o.q('op');
+    if(document.activeElement!==sc)sc.value=k.scale*100;if(document.activeElement!==op)op.value=k.opacity*100;
+    sc.disabled=k.type!=='image';
+  });
+}
+
+// ---- event stream: [type u8][id u8][len u32 LE][payload] ----
+const ctx=[...Array(10)].map((_,i)=>$('c'+i).getContext('2d'));
+const pending=Array(10).fill(false);
+async function drawJpeg(id,bytes){
+  if(pending[id])return;pending[id]=true;
+  try{const bmp=await createImageBitmap(new Blob([bytes],{type:'image/jpeg'}));const c=ctx[id].canvas;c.width=bmp.width;c.height=bmp.height;ctx[id].drawImage(bmp,0,0);bmp.close()}catch(e){}
+  pending[id]=false;
+}
+async function connect(){
+  try{
+    const r=await fetch('/events');const rd=r.body.getReader();
+    $('conn').textContent='● ONLINE';$('conn').className='ok';
+    let buf=new Uint8Array(0);
+    for(;;){
+      const {value,done}=await rd.read();if(done)break;
+      const nb=new Uint8Array(buf.length+value.length);nb.set(buf);nb.set(value,buf.length);buf=nb;
+      let o=0;
+      while(buf.length-o>=6){
+        const type=buf[o],id=buf[o+1],len=new DataView(buf.buffer,buf.byteOffset+o+2,4).getUint32(0,true);
+        if(buf.length-o-6<len)break;
+        const p=buf.subarray(o+6,o+6+len);
+        if(type===0)render(JSON.parse(new TextDecoder().decode(p)));else if(type===1)drawJpeg(id,p.slice());
+        o+=6+len;
+      }
+      buf=buf.slice(o);
+    }
+  }catch(e){}
+  $('conn').textContent='RECONNECTING…';$('conn').className='';
+  setTimeout(connect,1000);
+}
+requestAnimationFrame(tickMeters);
+connect();
+</script></body></html>

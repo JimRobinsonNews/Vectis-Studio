@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>Vectis Studio</string>
+  <key>CFBundleDisplayName</key><string>Vectis Studio</string>
+  <key>CFBundleIdentifier</key><string>com.jimrobinson.vectis-studio</string>
+  <key>CFBundleExecutable</key><string>vectis_studio</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>0.1</string>
+  <key>LSUIElement</key><false/>
+  <key>NSCameraUsageDescription</key><string>Vectis Studio uses your cameras as video sources in the switcher.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Vectis Studio uses your microphones and USB audio inputs in the audio mixer.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Vectis Studio finds and sends NDI video on your local network.</string>
+  <key>NSBonjourServices</key><array><string>_ndi._tcp</string></array>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>
+</dict></plist>

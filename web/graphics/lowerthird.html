@@ -1,0 +1,87 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Lower thirds</title>
+<style>
+html,body{margin:0;width:1920px;height:1080px;background:transparent;overflow:hidden;font-family:-apple-system,"SF Pro Display","Helvetica Neue",sans-serif;color:#fff}
+#stage{position:absolute;inset:0;--a:#2b6fd6}
+.g{position:absolute;display:none}.g.show{display:flex}
+/* ---- 1 / 2 line lower third ---- */
+.lt{left:110px;bottom:150px;align-items:stretch;height:var(--h)}
+.lt1{--h:104px}.lt2{--h:156px}
+.lt .bar{width:16px;background:var(--a);transform-origin:50% 100%;transform:scaleY(0);box-shadow:0 0 40px color-mix(in srgb,var(--a) 55%,transparent);transition:transform .38s cubic-bezier(.3,.9,.3,1)}
+.lt .panel{display:flex;flex-direction:column;justify-content:center;min-width:460px;max-width:1500px;padding:0 64px 0 36px;
+  background:linear-gradient(90deg,rgba(13,20,40,.97),rgba(9,14,30,.93));clip-path:inset(0 100% 0 0);
+  box-shadow:0 18px 50px rgba(0,0,0,.45);transition:clip-path .6s cubic-bezier(.3,.9,.3,1) .12s}
+.lt .l1{font-weight:800;letter-spacing:-.5px;white-space:nowrap;opacity:0;transform:translateY(22px);transition:opacity .45s ease .38s,transform .55s cubic-bezier(.2,.9,.2,1) .38s}
+.lt1 .l1{font-size:60px}.lt2 .l1{font-size:64px;line-height:1.05}
+.lt .l2{font-size:34px;font-weight:500;letter-spacing:.01em;white-space:nowrap;color:rgba(255,255,255,.8);opacity:0;transform:translateY(22px);margin-top:6px;transition:opacity .45s ease .5s,transform .55s cubic-bezier(.2,.9,.2,1) .5s}
+.lt1 .l2{display:none}
+.lt.in .bar{transform:scaleY(1)}.lt.in .panel{clip-path:inset(0 0 0 0)}.lt.in .l1,.lt.in .l2{opacity:1;transform:none}
+.lt.out .l1,.lt.out .l2{opacity:0;transform:translateY(-14px);transition:opacity .2s ease,transform .25s ease}
+.lt.out .panel{clip-path:inset(0 0 0 100%);transition:clip-path .45s cubic-bezier(.6,0,.4,1) .12s}
+.lt.out .bar{transform:scaleY(0);transition:transform .3s ease .42s}
+/* ---- headline banner ---- */
+.banner{left:110px;right:110px;bottom:64px;height:108px;clip-path:inset(0 100% 0 0);transition:clip-path .7s cubic-bezier(.3,.9,.3,1);filter:drop-shadow(0 16px 30px rgba(0,0,0,.45))}
+.banner .tab{flex:none;display:flex;align-items:center;padding:0 44px;background:var(--a);font-weight:800;font-size:36px;letter-spacing:.16em;text-transform:uppercase;
+  text-shadow:0 2px 6px rgba(0,0,0,.35)}
+.banner .txt{flex:1;min-width:0;background:linear-gradient(90deg,rgba(13,20,40,.97),rgba(9,14,30,.94));display:flex;align-items:center;overflow:hidden;position:relative}
+.banner .run{display:flex;white-space:nowrap;will-change:transform}
+.banner .run span{font-size:50px;font-weight:600;padding:0 48px;letter-spacing:-.2px}
+.banner.in{clip-path:inset(0 0 0 0)}
+.banner.out{clip-path:inset(0 0 0 100%);transition:clip-path .55s cubic-bezier(.6,0,.4,1)}
+@keyframes mq{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+</style></head><body>
+<div id="stage">
+  <div class="g lt lt1" id="lt1"><div class="bar"></div><div class="panel"><div class="l1"></div></div></div>
+  <div class="g lt lt2" id="lt2"><div class="bar"></div><div class="panel"><div class="l1"></div><div class="l2"></div></div></div>
+  <div class="g banner" id="banner"><div class="tab"></div><div class="txt"><div class="run"></div></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),stage=$('stage'),qs=new URLSearchParams(location.search);
+let visible=false,cur='',busy=false,pending=null,shownEl=null,hideT=0;
+const key=L=>JSON.stringify([L.type,L.line1,L.line2,L.label,L.accent]);
+
+function fill(L){
+  stage.style.setProperty('--a',L.accent||'#2b6fd6');
+  const el=$(L.type==='banner'?'banner':L.type==='lt1'?'lt1':'lt2');
+  if(el.id==='banner'){
+    const tab=el.querySelector('.tab');tab.textContent=L.label||'';tab.style.display=L.label?'flex':'none';
+    const run=el.querySelector('.run');run.style.animation='none';run.innerHTML='';
+    const a=document.createElement('span');a.textContent=L.line1||'';run.append(a);
+    el._pendingMarquee=true;
+  }else{
+    el.querySelector('.l1').textContent=L.line1||'';
+    const l2=el.querySelector('.l2');if(l2)l2.textContent=L.line2||'';
+  }
+  return el;
+}
+function marquee(el){ // scroll long headlines continuously
+  const txt=el.querySelector('.txt'),run=el.querySelector('.run'),span=run.firstChild;
+  if(!span||span.offsetWidth<=txt.clientWidth)return;
+  const b=document.createElement('span');b.textContent=span.textContent;run.append(b);
+  run.style.animation=`mq ${Math.max(8,span.offsetWidth/110)}s linear infinite`;
+}
+function show(L){
+  clearTimeout(hideT);
+  const el=fill(L);shownEl=el;
+  el.classList.remove('out','in');el.classList.add('show');void el.offsetWidth;
+  requestAnimationFrame(()=>{el.classList.add('in');if(el._pendingMarquee){el._pendingMarquee=false;marquee(el)}});
+}
+function hide(done){
+  const el=shownEl;if(!el){done&&done();return}
+  el.classList.remove('in');el.classList.add('out');
+  hideT=setTimeout(()=>{el.classList.remove('show','out');if(shownEl===el)shownEl=null;done&&done()},950);
+}
+function apply(L){
+  if(busy){pending=L;return}
+  const k=key(L);
+  if(L.on){
+    if(!visible){visible=true;cur=k;show(L)}
+    else if(k!==cur){cur=k;busy=true;hide(()=>{busy=false;show(L);if(pending){const p=pending;pending=null;apply(p)}})}
+  }else if(visible){visible=false;hide()}
+}
+async function poll(){try{const s=await (await fetch('/api/state',{cache:'no-store'})).json();if(s.lt)apply(s.lt)}catch(e){}setTimeout(poll,200)}
+const demo=qs.get('demo');
+if(demo){ // ?demo=lt1|lt2|banner  (design preview in a plain browser)
+  apply({on:true,type:demo,accent:qs.get('accent')||'#2b6fd6',line1:qs.get('l1')||(demo==='banner'?'City council approves new downtown stadium plan after marathon overnight vote':'Jim Robinson'),
+    line2:qs.get('l2')||'Chief Meteorologist · Vectis Studio News',label:qs.get('label')||'Breaking'});
+}else if(!qs.get('manual'))poll();
+</script></body></html>
