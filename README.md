@@ -31,6 +31,20 @@ Vectis Studio is a live-production switcher for macOS built on NDI. It has the f
 - **Projects**: save and reopen your whole show.
 - A native window and a menu-bar item, with warnings before you quit while live, recording or being watched.
 
+## Installing the download (and why macOS complains)
+
+Full disclosure: I'm too cheap to pay Apple $99 a year for a Developer ID certificate. So the DMG isn't notarized, and macOS will warn you the first time you open it. The app is the same either way. Nothing is disabled, and you only do this once:
+
+1. Download `Vectis-Studio-0.1.dmg` from the [Releases page](https://github.com/JimRobinsonNews/Vectis-Studio/releases), open it, and drag **Vectis Studio** into Applications.
+2. Double-click it. macOS says it can't verify the app. Click **Done**.
+3. Right-click the app → **Open** → **Open**.
+   - On macOS 15 or later, if there's no Open button, go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to the Vectis Studio message.
+   - Or skip all that with one command in Terminal:
+     `xattr -dr com.apple.quarantine "/Applications/Vectis Studio.app"`
+4. After that it opens normally every time. Each new version needs the same step once.
+
+If you'd rather not trust a stranger's binary, build it yourself (below). It's all here.
+
 ## Build and run
 
 Requirements: macOS, Xcode command-line tools, CMake, and the [NDI SDK v6](https://ndi.video/for-developers/ndi-sdk/) (not included, licence terms apply).
