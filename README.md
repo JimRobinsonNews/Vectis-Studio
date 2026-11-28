@@ -15,7 +15,9 @@ Vectis Studio borrows the workflow of a hardware production switcher (Preview an
 - **6 sources**: NDI, USB and built-in cameras, web pages as sources. Live previews with VU meters.
 - **Preview / Program** with cut, auto transition and T-bar.
 - **2 DSKs** for watermarks and HTML graphics, plus **2 DDR** video players with autoplay when they go live.
-- **Audio mixer**: faders, mutes, USB mics, a music player, and a monitor for the program feed.
+- **Audio mixer**: faders, mutes, USB mics, a music player, and a monitor for the program feed, with a master **compressor and limiter**.
+- **Capture a browser (or any app) window** with its sound as an input, using macOS ScreenCaptureKit.
+- **Conference mix-minus** to send the show to a Zoom or Google Meet call without echoing the callers back. See [CONFERENCE.md](CONFERENCE.md).
 - **NDI program out** for OBS, vMix, Studio Monitor or any other NDI receiver.
 - **Live weather** powered by Meteomatics: a 5-day forecast, a live bug in the DSK and a fullscreen source, set by ZIP code.
 - **Lower thirds**: 1-line, 2-line, headline banner and 4 memory slots.
@@ -49,7 +51,7 @@ Requirements: macOS, Xcode command-line tools, CMake, and the [NDI SDK v6](https
 ./package.sh      # builds dist/Vectis Studio.app and a .dmg
 ```
 
-See [SHARING.md](SHARING.md) for signing and notarization, [REMOTE.md](REMOTE.md) for the Wi-Fi remote, and [RECORDING.md](RECORDING.md) for recording.
+See [CONFERENCE.md](CONFERENCE.md) for window capture, mix-minus and dynamics, [SHARING.md](SHARING.md) for signing and notarization, [REMOTE.md](REMOTE.md) for the Wi-Fi remote, and [RECORDING.md](RECORDING.md) for recording.
 
 ## Legal
 

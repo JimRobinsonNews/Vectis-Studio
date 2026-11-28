@@ -8,6 +8,8 @@
 #import <CoreVideo/CoreVideo.h>
 #import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <ScreenCaptureKit/ScreenCaptureKit.h>
+#import <CoreGraphics/CoreGraphics.h>
 
 #include "platform.hpp"
 #include <atomic>
@@ -16,6 +18,83 @@
 #include <cstdio>
 #include <map>
 #include <thread>
+#include <unistd.h>
+
+
+// ---------- window capture (ScreenCaptureKit) ----------
+// Objective-C class kept outside `namespace plat` (ObjC declarations cannot live inside a C++ namespace).
+API_AVAILABLE(macos(13.0))
+@interface VSWinCap : NSObject <SCStreamOutput, SCStreamDelegate> {
+  @public
+    SCStream* stream;
+    std::function<void(FramePtr)> cb;
+    AudioRing* ring;
+    std::atomic<bool> running;
+    std::atomic<bool> stopped;
+    dispatch_queue_t vq, aq;
+}
+@end
+
+@implementation VSWinCap
+- (void)stream:(SCStream*)s didOutputSampleBuffer:(CMSampleBufferRef)sb ofType:(SCStreamOutputType)type {
+    if (stopped || !CMSampleBufferIsValid(sb)) return;
+    if (type == SCStreamOutputTypeScreen) {
+        CFArrayRef atts = CMSampleBufferGetSampleAttachmentsArray(sb, false);
+        if (atts && CFArrayGetCount(atts)) {
+            NSDictionary* d = (__bridge NSDictionary*)CFArrayGetValueAtIndex(atts, 0);
+            NSNumber* st = d[SCStreamFrameInfoStatus];
+            if (st && st.integerValue != SCFrameStatusComplete) return;  // idle / blank / suspended frames carry no new pixels
+        }
+        CVPixelBufferRef pb = CMSampleBufferGetImageBuffer(sb);
+        if (!pb) return;
+        CVPixelBufferLockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
+        const int w = int(CVPixelBufferGetWidth(pb)), h = int(CVPixelBufferGetHeight(pb));
+        const uint8_t* base = static_cast<const uint8_t*>(CVPixelBufferGetBaseAddress(pb));
+        const size_t stride = CVPixelBufferGetBytesPerRow(pb);
+        constexpr int W = 1920, H = 1080;
+        auto f = std::make_shared<Frame>(W, H);
+        uint32_t* dst = reinterpret_cast<uint32_t*>(f->px.data());
+        std::fill(dst, dst + size_t(W) * H, 0xFF000000u);                    // opaque black letterbox
+        const int cw = std::min(w, W), ch = std::min(h, H), ox = (W - cw) / 2, oy = (H - ch) / 2;
+        for (int y = 0; y < ch; y++) {
+            const uint32_t* s32 = reinterpret_cast<const uint32_t*>(base + size_t(y) * stride);
+            uint32_t* d32 = dst + size_t(oy + y) * W + ox;
+            for (int x = 0; x < cw; x++) d32[x] = s32[x] | 0xFF000000u;       // window pixels, forced opaque
+        }
+        CVPixelBufferUnlockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
+        if (cb) cb(std::move(f));
+    } else if (type == SCStreamOutputTypeAudio) {
+        CMFormatDescriptionRef fd = CMSampleBufferGetFormatDescription(sb);
+        const AudioStreamBasicDescription* asbd = fd ? CMAudioFormatDescriptionGetStreamBasicDescription(fd) : nullptr;
+        if (!asbd || !(asbd->mFormatFlags & kAudioFormatFlagIsFloat) || asbd->mSampleRate <= 0) return;
+        size_t sz = 0;
+        CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(sb, &sz, nullptr, 0, nullptr, nullptr, 0, nullptr);
+        if (!sz) return;
+        std::vector<uint8_t> raw(sz);
+        auto* abl = reinterpret_cast<AudioBufferList*>(raw.data());
+        CMBlockBufferRef bb = nullptr;
+        if (CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(sb, nullptr, abl, sz, nullptr, nullptr, kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment, &bb) != noErr) return;
+        const int frames = int(CMSampleBufferGetNumSamples(sb));
+        const bool planar = asbd->mFormatFlags & kAudioFormatFlagIsNonInterleaved;
+        const float *c0 = nullptr, *c1 = nullptr; int step = 1;
+        if (planar && abl->mNumberBuffers >= 1) { c0 = static_cast<const float*>(abl->mBuffers[0].mData); c1 = abl->mNumberBuffers > 1 ? static_cast<const float*>(abl->mBuffers[1].mData) : c0; }
+        else if (!planar && abl->mNumberBuffers >= 1) { const int ch = std::max<int>(1, abl->mBuffers[0].mNumberChannels); c0 = static_cast<const float*>(abl->mBuffers[0].mData); c1 = ch > 1 ? c0 + 1 : c0; step = ch; }
+        if (c0 && c1 && ring && frames > 0) {
+            const int outN = int(int64_t(frames) * kRate / int64_t(asbd->mSampleRate));
+            std::lock_guard<std::mutex> g(ring->m);
+            for (int i = 0; i < outN; i++) {
+                const int j = std::min(frames - 1, int(int64_t(i) * int64_t(asbd->mSampleRate) / kRate));
+                ring->push(c0[size_t(j) * step], c1[size_t(j) * step]);
+            }
+        }
+        if (bb) CFRelease(bb);
+    }
+}
+- (void)stream:(SCStream*)s didStopWithError:(NSError*)error {
+    running = false;
+    NSLog(@"Vectis window capture stopped: %@", error.localizedDescription);
+}
+@end
 
 namespace plat {
 
@@ -571,7 +650,7 @@ struct Mon {
     std::atomic<float>* vol = nullptr;
     bool primed = false;
 };
-static Mon* g_mon = nullptr;
+static Mon* g_outs[2] = {nullptr, nullptr};   // 0 = program monitor, 1 = conference send
 static std::mutex g_monMutex;
 
 static void monCallback(void* user, AudioQueueRef q, AudioQueueBufferRef b) {
@@ -596,16 +675,16 @@ static void monCallback(void* user, AudioQueueRef q, AudioQueueBufferRef b) {
     AudioQueueEnqueueBuffer(q, b, 0, nullptr);
 }
 
-void monitorStop() {
+static void outStop(int k) {
     std::lock_guard<std::mutex> l(g_monMutex);
-    if (!g_mon) return;
-    AudioQueueStop(g_mon->q, true);
-    AudioQueueDispose(g_mon->q, true);
-    delete g_mon; g_mon = nullptr;
+    if (!g_outs[k]) return;
+    AudioQueueStop(g_outs[k]->q, true);
+    AudioQueueDispose(g_outs[k]->q, true);
+    delete g_outs[k]; g_outs[k] = nullptr;
 }
 
-int monitorStart(const std::string& deviceId, AudioRing& ring, std::atomic<float>& volume) {
-    monitorStop();
+static int outStart(int k, const std::string& deviceId, AudioRing& ring, std::atomic<float>& volume) {
+    outStop(k);
     std::lock_guard<std::mutex> l(g_monMutex);
     AudioStreamBasicDescription f{};
     f.mSampleRate = kRate; f.mFormatID = kAudioFormatLinearPCM;
@@ -625,10 +704,112 @@ int monitorStart(const std::string& deviceId, AudioRing& ring, std::atomic<float
     }
     st = AudioQueueStart(m->q, nullptr);
     if (st != noErr) { AudioQueueDispose(m->q, true); delete m; return int(st); }
-    g_mon = m;
+    g_outs[k] = m;
     return 0;
 }
 
+void monitorStop() { outStop(0); }
+int monitorStart(const std::string& deviceId, AudioRing& ring, std::atomic<float>& volume) { return outStart(0, deviceId, ring, volume); }
+void confStop() { outStop(1); }
+int confStart(const std::string& deviceId, AudioRing& ring, std::atomic<float>& volume) { return outStart(1, deviceId, ring, volume); }
+
+// ---------- window capture API ----------
+static std::map<int, VSWinCap*> g_wins;
+static std::mutex g_winsMutex;
+
+bool screenCaptureAllowed() { return CGPreflightScreenCaptureAccess(); }
+void requestScreenCapture() { CGRequestScreenCaptureAccess(); }
+
+std::vector<WindowInfo> listWindows() {
+    std::vector<WindowInfo> out;
+    if (@available(macOS 13.0, *)) {
+        __block SCShareableContent* content = nil;
+        dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+        [SCShareableContent getShareableContentExcludingDesktopWindows:YES onScreenWindowsOnly:YES
+            completionHandler:^(SCShareableContent* c, NSError* e) { content = c; dispatch_semaphore_signal(sem); }];
+        if (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC)) != 0 || !content) return out;
+        NSString* me = [[NSBundle mainBundle] bundleIdentifier];
+        for (SCWindow* w in content.windows) {
+            if (w.windowLayer != 0 || !w.owningApplication) continue;
+            NSString* bid = w.owningApplication.bundleIdentifier ?: @"";
+            if (me && [bid isEqualToString:me]) continue;
+            if (w.owningApplication.processID == getpid() || [w.owningApplication.applicationName isEqualToString:@"Vectis Studio"]) continue;   // never offer ourselves (feedback loop)
+            if (w.frame.size.width < 160 || w.frame.size.height < 120) continue;
+            NSString* title = w.title ?: @"";
+            if (!title.length) continue;
+            WindowInfo wi; wi.id = w.windowID;
+            wi.app = [(w.owningApplication.applicationName ?: @"") UTF8String];
+            wi.title = [title UTF8String]; wi.bundle = [bid UTF8String];
+            wi.w = int(w.frame.size.width); wi.h = int(w.frame.size.height);
+            out.push_back(std::move(wi));
+        }
+    }
+    return out;
+}
+
+void winStop(int id) {
+    VSWinCap* c = nullptr;
+    { std::lock_guard<std::mutex> l(g_winsMutex); auto it = g_wins.find(id); if (it == g_wins.end()) return; c = it->second; g_wins.erase(it); }
+    c->stopped = true; c->cb = nullptr;
+    if (@available(macOS 13.0, *)) { SCStream* s = c->stream; [s stopCaptureWithCompletionHandler:^(NSError*) {}]; }
+    CFRelease((__bridge CFTypeRef)c);  // balance the +1 taken by CFBridgingRetain in winStart (the map owned it)
+}
+
+int winStart(int id, uint32_t windowId, std::function<void(FramePtr)> cb, AudioRing& ring, std::string& err) {
+    winStop(id);
+    if (@available(macOS 13.0, *)) {
+        if (!CGPreflightScreenCaptureAccess()) { CGRequestScreenCaptureAccess(); err = "Screen Recording permission needed (System Settings → Privacy & Security → Screen & System Audio Recording)"; return 1; }
+        __block SCShareableContent* content = nil; __block NSError* cerr = nil;
+        dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+        [SCShareableContent getShareableContentExcludingDesktopWindows:YES onScreenWindowsOnly:NO
+            completionHandler:^(SCShareableContent* c, NSError* e) { content = c; cerr = e; dispatch_semaphore_signal(sem); }];
+        if (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC)) != 0 || !content) { err = cerr ? [cerr.localizedDescription UTF8String] : "could not list windows"; return 2; }
+        SCWindow* win = nil;
+        for (SCWindow* w in content.windows) if (w.windowID == windowId) { win = w; break; }
+        if (!win) { err = "window not found (is it open?)"; return 3; }
+
+        SCContentFilter* filter = [[SCContentFilter alloc] initWithDesktopIndependentWindow:win];
+        SCStreamConfiguration* cfg = [[SCStreamConfiguration alloc] init];
+        const double sc = std::max(1.0, double(filter.pointPixelScale));
+        double pw = win.frame.size.width * sc, ph = win.frame.size.height * sc;
+        const double fit = std::min(1.0, std::min(1920.0 / pw, 1080.0 / ph));   // never upscale, never exceed 1080p
+        cfg.width = size_t(std::max(2.0, std::floor(pw * fit / 2) * 2)); cfg.height = size_t(std::max(2.0, std::floor(ph * fit / 2) * 2));
+        cfg.minimumFrameInterval = CMTimeMake(1, 30);
+        cfg.pixelFormat = kCVPixelFormatType_32BGRA;
+        cfg.showsCursor = NO; cfg.queueDepth = 5;
+        cfg.capturesAudio = YES; cfg.sampleRate = kRate; cfg.channelCount = 2;
+        cfg.excludesCurrentProcessAudio = YES;   // never capture our own monitor output (feedback)
+
+        VSWinCap* cap = [[VSWinCap alloc] init];
+        cap->cb = std::move(cb); cap->ring = &ring; cap->running = false; cap->stopped = false;
+        cap->vq = dispatch_queue_create("vectis.win.video", DISPATCH_QUEUE_SERIAL);
+        cap->aq = dispatch_queue_create("vectis.win.audio", DISPATCH_QUEUE_SERIAL);
+        SCStream* st = [[SCStream alloc] initWithFilter:filter configuration:cfg delegate:cap];
+        cap->stream = st;
+        NSError* e1 = nil;
+        [st addStreamOutput:cap type:SCStreamOutputTypeScreen sampleHandlerQueue:cap->vq error:&e1];
+        NSError* e2 = nil;
+        [st addStreamOutput:cap type:SCStreamOutputTypeAudio sampleHandlerQueue:cap->aq error:&e2];
+        if (e1) { err = [e1.localizedDescription UTF8String]; return 4; }
+        __block NSError* startErr = nil;
+        dispatch_semaphore_t s2 = dispatch_semaphore_create(0);
+        [st startCaptureWithCompletionHandler:^(NSError* e) { startErr = e; dispatch_semaphore_signal(s2); }];
+        if (dispatch_semaphore_wait(s2, dispatch_time(DISPATCH_TIME_NOW, 6 * NSEC_PER_SEC)) != 0) { err = "capture did not start"; return 5; }
+        if (startErr) { err = [startErr.localizedDescription UTF8String]; return 6; }
+        cap->running = true;
+        CFBridgingRetain(cap);   // the map owns one retain; released in winStop
+        std::lock_guard<std::mutex> l(g_winsMutex); g_wins[id] = cap;
+        return 0;
+    }
+    err = "window capture needs macOS 13 or newer";
+    return 7;
+}
+
+bool winRunning(int id) {
+    std::lock_guard<std::mutex> l(g_winsMutex);
+    auto it = g_wins.find(id);
+    return it != g_wins.end() && it->second->running;
+}
 
 // ---------- live-stream encoders ----------
 struct H264Encoder::Impl {

@@ -49,6 +49,20 @@ void micStop(int id);
 std::vector<Device> listOutputs();
 int monitorStart(const std::string& deviceId, AudioRing& ring, std::atomic<float>& volume);  // 0 = ok, else OSStatus
 void monitorStop();
+// Conference send (mix-minus): a second output that plays `ring` on another device (e.g. a virtual cable used as the Zoom/Meet microphone).
+int confStart(const std::string& deviceId, AudioRing& ring, std::atomic<float>& volume);
+void confStop();
+
+// Window capture (ScreenCaptureKit): video of one window plus the audio of the app that owns it.
+struct WindowInfo { uint32_t id = 0; std::string app, title, bundle; int w = 0, h = 0; };
+bool screenCaptureAllowed();                 // Screen Recording permission already granted?
+void requestScreenCapture();                 // shows the system prompt (first time) / opens nothing if denied
+std::vector<WindowInfo> listWindows();       // on-screen app windows (blocks up to ~3 s); empty if not permitted
+// Starts capturing `windowId` at 1920x1080 max (letterboxed); frames go to cb, app audio to `ring` (48 kHz stereo).
+// Returns 0 on success (capture is started asynchronously) or an error code; err gets a readable reason.
+int winStart(int id, uint32_t windowId, std::function<void(FramePtr)> cb, AudioRing& ring, std::string& err);
+void winStop(int id);
+bool winRunning(int id);                     // false once the stream ended (window closed / permission revoked)
 
 // Hardware H.264 (VideoToolbox) and AAC-LC (AudioToolbox) encoders for live streaming.
 class H264Encoder {

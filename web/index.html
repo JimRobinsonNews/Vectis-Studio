@@ -17,6 +17,15 @@ body{display:flex;flex-direction:column;gap:8px;padding:8px;min-width:1180px}
 .ok{color:var(--grn)}.warn{color:#f0b429}
 button,select,input{font:inherit}
 .projname{color:var(--fg);letter-spacing:.04em;font-size:12px;font-weight:600;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.projname .dot{color:#f0b429}
+.dynrow{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.dynrow label{min-width:0}.dynrow label span.v{color:var(--fg);min-width:40px;text-align:right;font-variant-numeric:tabular-nums}
+.dynrow input[type=range]{width:64px;flex:none}
+.grbar{width:90px;height:10px;background:#0b0c0e;border:1px solid #2a2b31;border-radius:2px;position:relative;overflow:hidden}.grbar i{position:absolute;right:0;top:0;bottom:0;background:#f0b429;width:0}
+.sndbar{width:120px;height:10px;background:#0b0c0e;border:1px solid #2a2b31;border-radius:2px;position:relative;overflow:hidden}.sndbar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#2ecc71 70%,#f0b429 90%,#ff5a52);width:0}
+.hint{color:var(--mut);font-size:11px;line-height:1.5}.hint b{color:var(--fg)}
+#winModal{display:none;position:fixed;inset:0;background:#000b;z-index:50;align-items:center;justify-content:center}#winModal.on{display:flex}
+#winList{max-height:46vh;overflow:auto;display:flex;flex-direction:column;gap:4px;margin:10px 0}
+#winList button{text-align:left;background:#0e0f11;border:1px solid var(--line);border-radius:6px;color:var(--fg);padding:8px 10px;cursor:pointer;font-size:12px}#winList button:hover{border-color:#6a9cf0}
+#winList .app{color:var(--mut);font-size:10px;letter-spacing:.08em;text-transform:uppercase;margin-right:8px}
 .legal{color:#4d4f57;font-size:10px;letter-spacing:.06em;text-align:center;padding:6px 0 2px}
 #rmModal{display:none;position:fixed;inset:0;background:#000b;z-index:50;align-items:center;justify-content:center}
 #rmModal.on{display:flex}.rmcard{width:min(520px,92vw);background:var(--panel);border:1px solid #3a3b42;border-radius:14px;padding:20px 22px;box-shadow:0 30px 80px #000c}
@@ -192,10 +201,15 @@ button,select,input{font:inherit}
   <div class="mixwrap"><div class="mixer" id="mixer"></div>
     <div class="mon"><button class="sb red" id="monOn" title="Listen to the program mix on a local output. Use headphones if a mic is in the room — speakers will feed back.">🎧 Monitor program</button>
       <select id="monDev"></select><label>Vol <input type="range" id="monVol" min="0" max="100"></label><span id="monErr" class="warn"></span></div>
+    <div class="pn" id="dynPanel"></div>
+    <div class="pn" id="confPanel"></div>
     <div class="pn" id="ltPanel"></div>
     <div class="pn" id="stPanel"></div>
     <div class="pn" id="recPanel"></div></div>
 </div>
+
+<div id="winModal"><div class="rmcard"><h2>CAPTURE A WINDOW</h2><div class="sub" id="winSub">Pick a browser or app window to use as a video source. Its sound comes with it. (Vectis Studio uses macOS Screen Recording permission for this.)</div>
+  <div id="winList"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="sb" id="winRefresh">Refresh</button><button class="sb" id="winCancel">Cancel</button></div></div></div>
 
 <div id="rmModal"><div class="rmcard"><h2>REMOTE CONTROL</h2><div class="sub">Control switching, volume and lower thirds from a phone or tablet on the same Wi-Fi. No video is sent to the remote — just buttons and faders.</div>
   <div class="rmtog"><b id="rmState">Remote control is off</b><button id="rmToggle">TURN ON</button></div><div class="rmerr" id="rmErr"></div>
@@ -217,6 +231,27 @@ async function askWeb(){
   if(u===null)return null;
   if(u.trim()&&u.trim()!=='https://')return 'web:'+u.trim();
   const p=await browse('html',false);return p.length?'web:'+p[0]:null;
+}
+
+// window picker: resolves to "win:<id>|<App — Title>" or null
+function askWindow(){
+  return new Promise(resolve=>{
+    const M=$('winModal'),L=$('winList');let done=false;
+    const finish=v=>{if(done)return;done=true;M.classList.remove('on');resolve(v)};
+    const load=async()=>{
+      L.innerHTML='<div class="hint">Looking for windows…</div>';
+      let d;try{d=await (await fetch('/api/windows',{cache:'no-store'})).json()}catch(e){L.innerHTML='<div class="hint">Could not reach the engine.</div>';return}
+      if(!d.allowed){
+        L.innerHTML='<div class="hint"><b>Screen Recording permission is needed.</b> Click below, then switch Vectis Studio on in System Settings → Privacy &amp; Security → Screen &amp; System Audio Recording, and reopen the app.</div>';
+        const b=mk('button',null,'Ask macOS for permission');b.onclick=()=>fetch('/api/windows/permission',{method:'POST'});L.append(b);return}
+      const isBr=w=>/chrome|safari|firefox|edge|brave|arc|opera|vivaldi/i.test(w.app);
+      const ws=d.windows.slice().sort((a,b)=>isBr(b)-isBr(a)||a.app.localeCompare(b.app));
+      L.innerHTML=ws.length?'':'<div class="hint">No windows found. Open the page you want to capture, then press Refresh.</div>';
+      ws.forEach(w=>{const b=mk('button');b.innerHTML=`<span class="app">${esc(w.app)}</span>${esc(w.title)}`;b.onclick=()=>finish(`win:${w.id}|${w.app} — ${w.title}`);L.append(b)});
+    };
+    $('winCancel').onclick=()=>finish(null);$('winRefresh').onclick=load;M.onclick=e=>{if(e.target===M)finish(null)};
+    M.classList.add('on');load();
+  });
 }
 
 // ---- meters (bars + peak hold) ----
@@ -251,6 +286,7 @@ for(let i=0;i<NI;i++){
   const sel=c.querySelector('select');
   sel.onchange=async e=>{let val=e.target.value;
     if(val==='__web__'){val=await askWeb();if(val===null){sel.dataset.sig='';return}}
+    if(val==='__win__'){val=await askWindow();if(val===null){sel.dataset.sig='';return}}
     post({cmd:'assign',slot:i,source:val})};
   $('inputs').append(c);cells.push(c);
 }
@@ -460,6 +496,61 @@ $('pNew').onclick=()=>project('new');$('pOpen').onclick=()=>project('open');
 $('pSave').onclick=()=>project('save');$('pSaveAs').onclick=()=>project('saveas');
 addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='s'){e.preventDefault();project(e.shiftKey?'saveas':'save')}});
 
+// ---- master dynamics: compressor + limiter ----
+const dyn=(()=>{
+  const el=$('dynPanel');
+  const sl=(id,lab,min,max,step,unit)=>`<label>${lab} <input type="range" id="${id}" min="${min}" max="${max}" step="${step}"><span class="v" id="${id}V"></span></label>`;
+  el.innerHTML=`<div class="hd"><b>DYNAMICS</b><span class="nm2">Master bus: tame loud peaks so the stream never clips</span><button class="sb" id="dySpeech" title="Good starting point for voices">Speech preset</button></div>
+  <div class="dynrow"><button class="sb" id="dyComp" style="min-width:78px">COMPRESSOR</button>
+    ${sl('dyThr','Threshold',-60,0,1)}${sl('dyRat','Ratio',1,20,0.5)}${sl('dyAtk','Attack',1,200,1)}${sl('dyRel','Release',20,1000,10)}${sl('dyMk','Makeup',0,24,0.5)}
+    <span class="hint">reduction</span><div class="grbar" title="Gain reduction"><i id="dyGrC"></i></div></div>
+  <div class="dynrow"><button class="sb" id="dyLim" style="min-width:78px">LIMITER</button>${sl('dyCeil','Ceiling',-12,0,0.5)}
+    <span class="hint">reduction</span><div class="grbar" title="Gain reduction"><i id="dyGrL"></i></div></div>`;
+  const q=id=>el.querySelector('#'+id);
+  const map={dyThr:['thresh',v=>v+' dB'],dyRat:['ratio',v=>(+v).toFixed(1)+':1'],dyAtk:['attack',v=>v+' ms'],dyRel:['release',v=>v+' ms'],dyMk:['makeup',v=>'+'+(+v).toFixed(1)+' dB'],dyCeil:['ceiling',v=>(+v).toFixed(1)+' dB']};
+  for(const id in map){q(id).oninput=()=>{q(id+'V').textContent=map[id][1](q(id).value);post({cmd:'dyn',[map[id][0]]:+q(id).value})}}
+  q('dyComp').onclick=()=>post({cmd:'dyn',comp:!q('dyComp').classList.contains('on')});
+  q('dyLim').onclick=()=>post({cmd:'dyn',lim:!q('dyLim').classList.contains('on')});
+  q('dySpeech').onclick=()=>post({cmd:'dyn',comp:true,thresh:-20,ratio:3,attack:8,release:140,makeup:3,lim:true,ceiling:-1});
+  return {paint(s){
+    const d=s.dyn;q('dyComp').classList.toggle('on',d.comp);q('dyLim').classList.toggle('on',d.lim);
+    for(const id in map){const v=d[map[id][0]];if(document.activeElement!==q(id))q(id).value=v;q(id+'V').textContent=map[id][1](v)}
+    q('dyGrC').style.width=Math.min(100,d.grComp/20*100)+'%';q('dyGrL').style.width=Math.min(100,d.grLim/12*100)+'%';
+  }};
+})();
+
+// ---- conference send (mix-minus) for Zoom / Google Meet ----
+const conf=(()=>{
+  const el=$('confPanel');
+  el.innerHTML=`<div class="hd"><b>CONFERENCE</b><span class="nm2">Mix-minus: send the show to a call without echoing the callers back</span><button class="sb red" id="cfOn" title="Send the mix-minus to the device below">SEND</button></div>
+  <div class="dynrow"><label>Send to <select id="cfDev" style="height:26px;max-width:230px;background:#0b0c0e;color:var(--fg);border:1px solid #3a3b42;border-radius:3px;padding:0 6px"></select></label>
+    <label>Callers are on <select id="cfRet" style="height:26px;max-width:250px;background:#0b0c0e;color:var(--fg);border:1px solid #3a3b42;border-radius:3px;padding:0 6px"></select></label>
+    <label>Level <input type="range" id="cfVol" min="0" max="150" style="width:90px"></label><div class="sndbar" title="What the call hears"><i id="cfLvl"></i></div><span id="cfErr" class="warn"></span></div>
+  <div class="hint" id="cfHint"><b>Setup:</b> in Zoom / Meet choose the <i>Send to</i> device above as your <b>microphone</b> (a virtual cable such as BlackHole). Capture the call window as an input (<b>Window → Capture a window + its audio</b>), then pick it under <i>Callers are on</i>. Callers hear everything except themselves.</div>`;
+  const q=id=>el.querySelector('#'+id);
+  q('cfOn').onclick=()=>post({cmd:'conf',on:!q('cfOn').classList.contains('on')});
+  q('cfDev').onchange=()=>post({cmd:'conf',device:q('cfDev').value});
+  q('cfRet').onchange=()=>post({cmd:'conf',ret:+q('cfRet').value});
+  q('cfVol').oninput=()=>post({cmd:'conf',vol:q('cfVol').value/100});
+  return {paint(s){
+    const c=s.conf;q('cfOn').classList.toggle('on',c.on);q('cfOn').textContent=c.on?'● SENDING':'SEND';
+    if(document.activeElement!==q('cfVol'))q('cfVol').value=c.vol*100;
+    const dsig=c.device+'|'+s.outputs.map(o=>o.id).join('|');
+    if(document.activeElement!==q('cfDev')&&q('cfDev').dataset.sig!==dsig){
+      q('cfDev').innerHTML='<option value="">System default output</option>'+s.outputs.map(o=>`<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('');
+      q('cfDev').value=c.device;q('cfDev').dataset.sig=dsig}
+    const lab=i=>{const x=s.slots[i].source;return 'Input '+(i+1)+(x?' — '+(x.startsWith('win:')?winName(x):x.startsWith('web:')?webName(x):x.startsWith('cam:')?'camera':x):'')};
+    const rsig=c.ret+'|'+s.slots.slice(0,NI).map(x=>x.source).join('|');
+    if(document.activeElement!==q('cfRet')&&q('cfRet').dataset.sig!==rsig){
+      let h='<option value="-1">(not set — callers will hear echo)</option>';
+      for(let i=0;i<NI;i++)h+=`<option value="${i}">${esc(lab(i))}</option>`;
+      for(let k=0;k<s.aux.length;k++)h+=`<option value="${NS+k}">AUX ${k+1} (audio input)</option>`;
+      q('cfRet').innerHTML=h;q('cfRet').value=c.ret;q('cfRet').dataset.sig=rsig}
+    q('cfLvl').style.width=(c.level*100)+'%';
+    q('cfErr').textContent=c.error?'Output error '+c.error:(c.on&&c.ret<0?'⚠ pick where the callers are, or they will hear themselves':'');
+  }};
+})();
+
 // ---- live streaming: YouTube / Facebook / custom RTMP ----
 const stm=(()=>{
   const el=$('stPanel');el.classList.add('st');
@@ -612,6 +703,7 @@ tbar.onpointerup=e=>{if(!drag)return;drag=false;if(tv>0.97){post({cmd:'tbar',v:1
 
 // ---- state ----
 let S=null;
+const winName=v=>'🪟 '+(v.indexOf('|')>=0?v.slice(v.indexOf('|')+1):'window');
 const webName=v=>{try{return '🌐 '+new URL(v.slice(4)).host}catch(e){return '🌐 '+v.slice(4).split('/').pop()}};
 function render(s){
   S=s;
@@ -625,22 +717,23 @@ function render(s){
     c.classList.toggle('pgm',s.program===i);c.classList.toggle('pvw',s.preview===i&&s.program!==i);
     c.querySelector('.live').classList.toggle('on',s.slots[i].live);
     const sel=c.querySelector('select');if(document.activeElement===sel)return;
-    const cur=s.slots[i].source,isWeb=cur.startsWith('web:'),isCam=cur.startsWith('cam:');
-    const ndi=[...new Set([...s.available,...(cur&&!isWeb&&!isCam?[cur]:[])])];
+    const cur=s.slots[i].source,isWeb=cur.startsWith('web:'),isCam=cur.startsWith('cam:'),isWin=cur.startsWith('win:');
+    const ndi=[...new Set([...s.available,...(cur&&!isWeb&&!isCam&&!isWin?[cur]:[])])];
     const sig=ndi.join('|')+'>'+cur+'>'+s.cameras.map(x=>x.id).join('|');
     if(sel.dataset.sig!==sig){
       let h=`<option value="">INPUT ${i+1} — choose source</option>`;
       if(s.cameras.length||isCam)h+='<optgroup label="Cameras">'+s.cameras.map(x=>`<option value="cam:${esc(x.id)}">📷 ${esc(x.name)}</option>`).join('')
         +(isCam&&!camName(cur.slice(4))?`<option value="${esc(cur)}">📷 (disconnected)</option>`:'')+'</optgroup>';
       if(ndi.length)h+='<optgroup label="NDI sources">'+ndi.map(o=>`<option value="${esc(o)}">${esc(o)}</option>`).join('')+'</optgroup>';
-      h+='<optgroup label="Web">'+(isWeb?`<option value="${esc(cur)}">${esc(webName(cur))}</option>`:'')+'<option value="__web__">🌐 Web page / HTML file…</option></optgroup>';
+      h+='<optgroup label="Web">'+(isWeb?`<option value="${esc(cur)}">${esc(webName(cur))}</option>`:'')+'<option value="__web__">🌐 Web page / HTML file…</option></optgroup>'
+        +'<optgroup label="Window">'+(isWin?`<option value="${esc(cur)}">${esc(winName(cur))}</option>`:'')+'<option value="__win__">🪟 Capture a window + its audio…</option></optgroup>';
       sel.innerHTML=h;sel.value=cur;sel.dataset.sig=sig;
     }
   });
   ddr.forEach((o,n)=>{o.cell.classList.toggle('pgm',s.program===NI+n);o.cell.classList.toggle('pvw',s.preview===NI+n&&s.program!==NI+n)});
   keysP.forEach((k,i)=>{k.classList.toggle('on',s.program===i);k.classList.toggle('dim',busy)});
   keysV.forEach((k,i)=>{k.classList.toggle('on',s.preview===i);k.classList.toggle('dim',busy)});
-  const name=i=>i>=NI?'DDR '+(i-NI+1):(s.slots[i].source?(s.slots[i].source.startsWith('web:')?webName(s.slots[i].source):s.slots[i].source.startsWith('cam:')?'📷 '+(camName(s.slots[i].source.slice(4))||'camera'):s.slots[i].source):'INPUT '+(i+1));
+  const name=i=>i>=NI?'DDR '+(i-NI+1):(s.slots[i].source?(s.slots[i].source.startsWith('web:')?webName(s.slots[i].source):s.slots[i].source.startsWith('win:')?winName(s.slots[i].source):s.slots[i].source.startsWith('cam:')?'📷 '+(camName(s.slots[i].source.slice(4))||'camera'):s.slots[i].source):'INPUT '+(i+1));
   $('pvwLab').textContent='PREVIEW ('+name(s.preview)+')';
   $('pgmLab').textContent='PROGRAM ('+name(s.program)+')';
   $('proj').innerHTML='📁 '+esc(s.project.name)+(s.project.dirty?' <span class="dot" title="Unsaved changes">●</span>':'');$('proj').title=s.project.path||'Not saved yet';
@@ -650,8 +743,10 @@ function render(s){
   let w='';
   if(needCam&&s.access.camera===2)w+='Camera access is off — enable Vectis Studio in System Settings › Privacy & Security › Camera. ';
   if(needMic&&s.access.mic===2)w+='Microphone access is off — enable Vectis Studio in System Settings › Privacy & Security › Microphone.';
+  s.slots.forEach((x,i)=>{if(x.error)w+=`Input ${i+1}: ${x.error}. `});
   $('perm').textContent=w;
   lt.init(s.lt);lt.paint();
+  dyn.paint(s);conf.paint(s);
   // program monitor
   $('monOn').classList.toggle('on',s.monitor.on);
   if(document.activeElement!==$('monVol'))$('monVol').value=s.monitor.vol*100;

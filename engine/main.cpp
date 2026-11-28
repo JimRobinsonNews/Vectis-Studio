@@ -31,6 +31,7 @@
 #include <unistd.h>
 
 #include "common.hpp"
+#include "dynamics.hpp"
 #include "platform.hpp"
 #include "weather.hpp"
 #include "stream.hpp"
@@ -111,6 +112,26 @@ static void applyMonitor() {
     g_monErr = plat::monitorStart(dev, g_monRing, g_monVol);
 }
 
+// Master dynamics (compressor + limiter) and the conference send (mix-minus).
+static std::mutex g_dynMutex;
+static DynParams g_dyn;
+static std::atomic<float> g_grComp{0.f}, g_grLim{0.f};
+static AudioRing g_confRing;
+static std::atomic<bool> g_confOn{false};
+static std::atomic<float> g_confVol{1.f};
+static std::atomic<int> g_confErr{0};
+static std::atomic<int> g_confRet{-1};      // mixer channel carrying the conference's audio: kept out of the send, always heard in program
+static std::atomic<float> g_confLevel{0.f};
+static std::string g_confDevice;            // guarded by g_devMutex
+static void applyConference() {
+    if (!g_confOn) { plat::confStop(); g_confRing.clear(); g_confErr = 0; return; }
+    std::string dev; { std::lock_guard<std::mutex> l(g_devMutex); dev = g_confDevice; }
+    g_confRing.clear();
+    g_confErr = plat::confStart(dev, g_confRing, g_confVol);
+}
+static std::mutex g_winErrMutex;
+static std::string g_winErr[8];             // last window-capture error per input slot
+
 static FramePtr slotFrame(int i) {
     std::lock_guard<std::mutex> l(g_slots[i].m);
     return g_slots[i].latest ? g_slots[i].latest : blackFrame();
@@ -144,6 +165,8 @@ static void recvLoop(int idx) {
             if (rx) { NDIlib_recv_destroy(rx); rx = nullptr; }
             plat::webStop(idx);
             plat::camStop(idx);
+            plat::winStop(idx);
+            { std::lock_guard<std::mutex> l(g_winErrMutex); g_winErr[idx].clear(); }
             s.live = false;
             { std::lock_guard<std::mutex> l(s.m); s.latest.reset(); }
             s.audio.clear();
@@ -153,6 +176,19 @@ static void recvLoop(int idx) {
                 plat::webStart(idx, want.substr(4), kW, kH, true, [idx](FramePtr f) { setFrame(idx, std::move(f)); });
             } else if (want.rfind("cam:", 0) == 0) {
                 plat::camStart(idx, want.substr(4), [idx](FramePtr f) { setFrame(idx, std::move(f)); });
+            } else if (want.rfind("win:", 0) == 0) {  // "win:<windowID>|<App — Title>": window video + the owning app's audio
+                const std::string spec = want.substr(4);
+                const size_t bar = spec.find('|');
+                uint32_t wid = 0; try { wid = uint32_t(std::stoul(spec.substr(0, bar))); } catch (...) {}
+                const std::string label = bar == std::string::npos ? "" : spec.substr(bar + 1);
+                std::string err;
+                auto cb = [idx](FramePtr f) { setFrame(idx, std::move(f)); };
+                int rc = plat::winStart(idx, wid, cb, s.audio, err);
+                if (rc == 3 && !label.empty()) {  // window ids change between runs: find the same window by name
+                    for (auto& w : plat::listWindows())
+                        if (w.app + " — " + w.title == label) { rc = plat::winStart(idx, w.id, cb, s.audio, err); break; }
+                }
+                std::lock_guard<std::mutex> l(g_winErrMutex); g_winErr[idx] = rc ? err : "";
             } else if (!want.empty()) {
                 NDIlib_source_t src{}; src.p_ndi_name = want.c_str();
                 NDIlib_recv_create_v3_t rc{};
@@ -164,7 +200,10 @@ static void recvLoop(int idx) {
                 rx = NDIlib_recv_create_v3(&rc);
             }
         }
-        if (!rx) { std::this_thread::sleep_for(std::chrono::milliseconds(50)); continue; }
+        if (!rx) {
+            if (want.rfind("win:", 0) == 0 && s.live && !plat::winRunning(idx)) s.live = false;   // window closed / permission revoked
+            std::this_thread::sleep_for(std::chrono::milliseconds(50)); continue;
+        }
 
         NDIlib_video_frame_v2_t v{};
         NDIlib_audio_frame_v3_t a{};
@@ -405,7 +444,8 @@ static void mixLoop(int fps) {
     auto nextTick = Clock::now();
     Frame out(kW, kH), a(kW, kH), b(kW, kH);
     const int n = kRate / fps;  // audio samples per video frame
-    std::vector<float> in[kAudio][2], mix(size_t(n) * 2);
+    std::vector<float> in[kAudio][2], mix(size_t(n) * 2), send(size_t(n) * 2);
+    Dynamics g_dynProc, g_confProc;
     for (auto& ch : in) { ch[0].resize(n); ch[1].resize(n); }
     const float fadeStep = 1.f / (0.25f * fps);
 
@@ -471,18 +511,39 @@ static void mixLoop(int fps) {
             g_level[i][0] = toLevel(pl); g_level[i][1] = toLevel(pr);
             gs[i] = g_mute[i] ? 0.f : g_gain[i].load();
         }
-        const float ga = (1.f - t) * gs[pgm], gb = t * gs[pvw];
+        const int ret = g_confRet.load();                     // conference return channel (-1 = none)
+        const bool retSlot = ret >= 0 && ret < kInputs;       // an input slot: always heard, so skip its follow-the-bus mixing
+        const float ga = (retSlot && pgm == ret) ? 0.f : (1.f - t) * gs[pgm];
+        const float gb = (retSlot && pvw == ret) ? 0.f : t * gs[pvw];
+        const float gret = ret >= 0 ? gs[ret] : 0.f;
         const float gm = g_mute[kAudio] ? 0.f : g_gain[kAudio].load();
-        float ml = 0, mr = 0;
+        const bool confOn = g_confOn.load();
+        float* SL = send.data(); float* SR = send.data() + n;
         for (int k = 0; k < n; k++) {
             float l = in[pgm][0][k] * ga + (t > 0 ? in[pvw][0][k] * gb : 0.f);
             float r = in[pgm][1][k] * ga + (t > 0 ? in[pvw][1][k] * gb : 0.f);
             for (int i = kSlots; i < kAudio; i++) { l += in[i][0][k] * gs[i]; r += in[i][1][k] * gs[i]; }  // aux mics: always live
+            if (retSlot) { l += in[ret][0][k] * gret; r += in[ret][1][k] * gret; }
+            if (confOn) {  // mix-minus: the program mix without the conference's own audio (so they never hear themselves)
+                SL[k] = l - (ret >= 0 ? in[ret][0][k] * gret : 0.f); SR[k] = r - (ret >= 0 ? in[ret][1][k] * gret : 0.f);
+            }
             L[k] = l * gm; R[k] = r * gm;
-            ml = std::max(ml, std::fabs(L[k])); mr = std::max(mr, std::fabs(R[k]));
         }
+        DynParams dp; { std::lock_guard<std::mutex> l(g_dynMutex); dp = g_dyn; }
+        float grc = 0, grl = 0;
+        g_dynProc.process(L, R, n, dp, kRate, grc, grl);
+        g_grComp = grc; g_grLim = grl;
+        float ml = 0, mr = 0;
+        for (int k = 0; k < n; k++) { ml = std::max(ml, std::fabs(L[k])); mr = std::max(mr, std::fabs(R[k])); }
         g_level[kAudio][0] = toLevel(ml); g_level[kAudio][1] = toLevel(mr);
         if (g_monOn) { std::lock_guard<std::mutex> g(g_monRing.m); for (int k = 0; k < n; k++) g_monRing.push(L[k], R[k]); }
+        if (confOn) {
+            float gc2, gl2; DynParams sp; sp.limOn = true; sp.ceilingDb = -1.f;
+            g_confProc.process(SL, SR, n, sp, kRate, gc2, gl2);          // safety limiter so the call never clips
+            float cp = 0; for (int k = 0; k < n; k++) cp = std::max(cp, std::max(std::fabs(SL[k]), std::fabs(SR[k])));
+            g_confLevel = toLevel(cp);
+            std::lock_guard<std::mutex> g(g_confRing.m); for (int k = 0; k < n; k++) g_confRing.push(SL[k], SR[k]);
+        } else g_confLevel = 0.f;
 
         // live stream: hand the finished program frame + audio to the encoder (no-op unless streaming)
         stream::feedVideo(shown); stream::feedAudio(L, R, n);
@@ -552,6 +613,10 @@ static json buildConfig(bool forProject) {
     j["aux"] = json::array();
     { std::lock_guard<std::mutex> l(g_auxMutex); for (auto& a : g_aux) j["aux"].push_back(a.device); }
     if (!forProject) { std::lock_guard<std::mutex> l(g_devMutex); j["monitor"] = {{"on", g_monOn.load()}, {"device", g_monDevice}, {"vol", g_monVol.load()}}; }
+    { std::lock_guard<std::mutex> l(g_dynMutex);
+      j["dyn"] = {{"comp", g_dyn.compOn}, {"thresh", g_dyn.threshDb}, {"ratio", g_dyn.ratio}, {"attack", g_dyn.attackMs}, {"release", g_dyn.releaseMs}, {"makeup", g_dyn.makeupDb}, {"lim", g_dyn.limOn}, {"ceiling", g_dyn.ceilingDb}}; }
+    j["conf"] = {{"ret", g_confRet.load()}};
+    if (!forProject) { std::lock_guard<std::mutex> l(g_devMutex); j["conf"]["on"] = g_confOn.load(); j["conf"]["device"] = g_confDevice; j["conf"]["vol"] = g_confVol.load(); }
     j["ddr"] = json::array();
     for (auto& d : g_ddr) { std::lock_guard<std::mutex> l(d.m); j["ddr"].push_back({{"clips", d.clips}, {"cur", d.cur}, {"autoplay", d.autoplay}, {"loop", d.loop}}); }
     { std::lock_guard<std::mutex> l(g_music.m); j["music"] = {{"clips", g_music.clips}, {"cur", g_music.cur}, {"autoplay", g_music.autoplay}, {"loop", g_music.loop}}; }
@@ -582,6 +647,11 @@ static void applyConfig(const json& j, bool live) {
     // Mixer layout grows over time: channels map by index, the last entry is always the master.
     if (j.contains("gain") && !j["gain"].empty()) { int n = int(j["gain"].size()); for (int i = 0; i < n - 1 && i < kAudio; i++) g_gain[i] = j["gain"][i].get<float>(); g_gain[kAudio] = j["gain"][n - 1].get<float>(); }
     if (j.contains("mute") && !j["mute"].empty()) { int n = int(j["mute"].size()); for (int i = 0; i < n - 1 && i < kAudio; i++) g_mute[i] = j["mute"][i].get<bool>(); g_mute[kAudio] = j["mute"][n - 1].get<bool>(); }
+    if (j.contains("dyn")) { auto& o = j["dyn"]; std::lock_guard<std::mutex> l(g_dynMutex);
+        g_dyn.compOn = o.value("comp", false); g_dyn.threshDb = o.value("thresh", -18.f); g_dyn.ratio = o.value("ratio", 3.f); g_dyn.attackMs = o.value("attack", 10.f);
+        g_dyn.releaseMs = o.value("release", 150.f); g_dyn.makeupDb = o.value("makeup", 0.f); g_dyn.limOn = o.value("lim", false); g_dyn.ceilingDb = o.value("ceiling", -1.f); }
+    if (j.contains("conf")) { auto& o = j["conf"]; g_confRet = o.value("ret", -1);
+        if (o.contains("device")) { std::lock_guard<std::mutex> l(g_devMutex); g_confOn = o.value("on", false); g_confDevice = o.value("device", ""); g_confVol = o.value("vol", 1.f); } }
     if (j.contains("monitor")) { auto& o = j["monitor"]; std::lock_guard<std::mutex> l(g_devMutex); g_monOn = o.value("on", false); g_monDevice = o.value("device", ""); g_monVol = o.value("vol", 0.8f); }
     if (j.contains("inputs"))
         for (int i = 0; i < kInputs && i < int(j["inputs"].size()); i++) { std::lock_guard<std::mutex> l(g_slots[i].m); g_slots[i].source = j["inputs"][i].get<std::string>(); g_slots[i].gen++; }
@@ -695,7 +765,9 @@ static json stateJson() {
     j["slots"] = json::array();
     for (int i = 0; i < kSlots; i++) {
         std::lock_guard<std::mutex> l(g_slots[i].m);
-        j["slots"].push_back({{"source", g_slots[i].source}, {"live", g_slots[i].live.load()}});
+        json sj = {{"source", g_slots[i].source}, {"live", g_slots[i].live.load()}};
+        if (i < kInputs && g_slots[i].source.rfind("win:", 0) == 0) { std::lock_guard<std::mutex> le(g_winErrMutex); if (!g_winErr[i].empty()) sj["error"] = g_winErr[i]; }
+        j["slots"].push_back(sj);
     }
     j["levels"] = json::array();
     for (int i = 0; i <= kAudio; i++) j["levels"].push_back({g_level[i][0].load(), g_level[i][1].load()});
@@ -711,6 +783,11 @@ static json stateJson() {
       j["outputs"] = json::array();
       for (auto& d : g_outputs) j["outputs"].push_back({{"id", d.id}, {"name", d.name}});
       j["monitor"] = {{"on", g_monOn.load()}, {"device", g_monDevice}, {"vol", g_monVol.load()}, {"error", g_monErr.load()}, {"buffered_ms", int(g_monRing.count * 1000 / kRate)}}; }
+    { std::lock_guard<std::mutex> l(g_dynMutex);
+      j["dyn"] = {{"comp", g_dyn.compOn}, {"thresh", g_dyn.threshDb}, {"ratio", g_dyn.ratio}, {"attack", g_dyn.attackMs}, {"release", g_dyn.releaseMs},
+                  {"makeup", g_dyn.makeupDb}, {"lim", g_dyn.limOn}, {"ceiling", g_dyn.ceilingDb}, {"grComp", g_grComp.load()}, {"grLim", g_grLim.load()}}; }
+    { std::lock_guard<std::mutex> l(g_devMutex);
+      j["conf"] = {{"on", g_confOn.load()}, {"device", g_confDevice}, {"vol", g_confVol.load()}, {"ret", g_confRet.load()}, {"error", g_confErr.load()}, {"level", g_confLevel.load()}}; }
     { std::lock_guard<std::mutex> l(g_projMutex);
       j["project"] = {{"name", g_projPath.empty() ? std::string("Untitled") : fs::path(g_projPath).stem().string()}, {"path", g_projPath}, {"dirty", g_dirty.load()}}; }
     j["access"] = {{"camera", plat::accessStatus(true)}, {"mic", plat::accessStatus(false)}};
@@ -803,6 +880,23 @@ static bool handleCmd(const json& c) {
         if (c.contains("device")) { std::lock_guard<std::mutex> l(g_devMutex); g_monDevice = c["device"].get<std::string>(); restart = g_monOn; }
         if (c.contains("on")) { g_monOn = c["on"].get<bool>(); restart = true; }
         if (restart) applyMonitor();
+    } else if (cmd == "dyn") {
+        std::lock_guard<std::mutex> l(g_dynMutex);
+        if (c.contains("comp")) g_dyn.compOn = c["comp"].get<bool>();
+        if (c.contains("thresh")) g_dyn.threshDb = std::clamp(c["thresh"].get<float>(), -60.f, 0.f);
+        if (c.contains("ratio")) g_dyn.ratio = std::clamp(c["ratio"].get<float>(), 1.f, 20.f);
+        if (c.contains("attack")) g_dyn.attackMs = std::clamp(c["attack"].get<float>(), 1.f, 200.f);
+        if (c.contains("release")) g_dyn.releaseMs = std::clamp(c["release"].get<float>(), 20.f, 2000.f);
+        if (c.contains("makeup")) g_dyn.makeupDb = std::clamp(c["makeup"].get<float>(), 0.f, 24.f);
+        if (c.contains("lim")) g_dyn.limOn = c["lim"].get<bool>();
+        if (c.contains("ceiling")) g_dyn.ceilingDb = std::clamp(c["ceiling"].get<float>(), -12.f, 0.f);
+    } else if (cmd == "conf") {
+        if (c.contains("vol")) g_confVol = std::clamp(c["vol"].get<float>(), 0.f, 1.5f);
+        if (c.contains("ret")) { int r = c["ret"].get<int>(); g_confRet = (r >= 0 && r < kInputs) || (r >= kSlots && r < kMusic) ? r : -1; }  // an input or an aux mic (not a DDR)
+        bool restart = false;
+        if (c.contains("device")) { std::lock_guard<std::mutex> l(g_devMutex); g_confDevice = c["device"].get<std::string>(); restart = g_confOn; }
+        if (c.contains("on")) { g_confOn = c["on"].get<bool>(); restart = true; }
+        if (restart) applyConference();
     } else if (cmd == "aux") {
         int k = c.value("k", -1); if (k < 0 || k >= kAux) return false;
         std::string dev = c.value("device", "");
@@ -874,11 +968,11 @@ static bool handleCmd(const json& c) {
         }
         if (rebuild) dskRebuild(n);
     } else return false;
-    bool persist = cmd == "assign" || cmd == "duration" || cmd == "gain" || cmd == "mute" || cmd == "aux" || cmd == "dsk" || cmd == "monitor" || cmd == "ddr" || cmd == "music";
+    bool persist = cmd == "assign" || cmd == "duration" || cmd == "gain" || cmd == "mute" || cmd == "aux" || cmd == "dsk" || cmd == "monitor" || cmd == "ddr" || cmd == "music" || cmd == "dyn" || cmd == "conf";
     if (persist) {
         std::string op = c.value("op", "");
         bool listEdit = (cmd != "ddr" && cmd != "music") || op == "add" || op == "remove" || op == "clear" || op == "autoplay" || op == "loop";
-        markChanged(cmd != "monitor" && listEdit);
+        markChanged(cmd != "monitor" && cmd != "conf" && listEdit);
     }
     return true;
 }
@@ -937,6 +1031,15 @@ static void serve(int port, const std::string& webDir) {
             if (c.contains("enabled")) remote::setEnabled(c["enabled"].get<bool>());
         }
         res.set_content(remote::status().dump(), "application/json");
+    });
+    svr.Get("/api/windows", [](const httplib::Request&, httplib::Response& res) {   // capturable app windows (needs Screen Recording permission)
+        json j; j["allowed"] = plat::screenCaptureAllowed(); j["windows"] = json::array();
+        if (j["allowed"].get<bool>())
+            for (auto& w : plat::listWindows()) j["windows"].push_back({{"id", w.id}, {"app", w.app}, {"title", w.title}, {"bundle", w.bundle}});
+        res.set_header("Cache-Control", "no-store"); res.set_content(j.dump(), "application/json");
+    });
+    svr.Post("/api/windows/permission", [](const httplib::Request&, httplib::Response& res) {
+        plat::requestScreenCapture(); res.set_content("{\"ok\":true}", "application/json");
     });
     svr.Get("/api/weather", [](const httplib::Request&, httplib::Response& res) {
         res.set_header("Cache-Control", "no-store");
@@ -1061,6 +1164,7 @@ int main(int argc, char** argv) {
         { std::lock_guard<std::mutex> l(g_devMutex); g_cameras = std::move(cams); g_mics = std::move(mics); g_outputs = std::move(outs); }
         std::this_thread::sleep_for(std::chrono::seconds(2)); } }).detach();
     if (g_monOn) applyMonitor();
+    if (g_confOn) applyConference();
     weather::start();
     stream::init(); stream::setSourceFps(fps);
     record::init(); record::setSourceFps(fps);

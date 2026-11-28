@@ -21,4 +21,4 @@ target_link_directories(vectis_studio PRIVATE ${NDI_SDK}/lib/macOS)
 target_link_libraries(vectis_studio PRIVATE ndi ${TJ_LIB} httplib::httplib nlohmann_json::nlohmann_json OpenSSL::SSL OpenSSL::Crypto)
 set_target_properties(vectis_studio PROPERTIES BUILD_RPATH ${NDI_SDK}/lib/macOS INSTALL_RPATH ${NDI_SDK}/lib/macOS)
 
-target_link_libraries(vectis_studio PRIVATE "-framework AppKit" "-framework WebKit" "-framework AVFoundation" "-framework AudioToolbox" "-framework VideoToolbox" "-framework CoreAudio" "-framework CoreMedia" "-framework CoreVideo" "-framework ImageIO" "-framework CoreGraphics" "-framework Foundation" "-framework UniformTypeIdentifiers")
+target_link_libraries(vectis_studio PRIVATE "-framework AppKit" "-framework WebKit" "-framework AVFoundation" "-framework AudioToolbox" "-framework VideoToolbox" "-framework CoreAudio" "-framework CoreMedia" "-framework CoreVideo" "-framework ImageIO" "-framework CoreGraphics" "-framework Foundation" "-framework UniformTypeIdentifiers" "-framework ScreenCaptureKit")
