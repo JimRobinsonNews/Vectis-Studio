@@ -31,7 +31,7 @@ Vectis Studio borrows the workflow of a hardware production switcher (Preview an
 
 Full disclosure: I'm too cheap to pay Apple $99 a year for a Developer ID certificate. So the DMG isn't notarized, and macOS will warn you the first time you open it. The app is the same either way. Nothing is disabled, and you only do this once:
 
-1. Download `Vectis-Studio-0.1.dmg` from the [Releases page](https://github.com/JimRobinsonNews/Vectis-Studio/releases), open it, and drag **Vectis Studio** into Applications.
+1. Download `Vectis-Studio-0.2.dmg` from the [Releases page](https://github.com/JimRobinsonNews/Vectis-Studio/releases), open it, and drag **Vectis Studio** into Applications.
 2. Double-click it. macOS says it can't verify the app. Click **Done**.
 3. Right-click the app → **Open** → **Open**.
    - On macOS 15 or later, if there's no Open button, go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to the Vectis Studio message.
