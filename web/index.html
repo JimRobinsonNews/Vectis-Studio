@@ -329,8 +329,8 @@ const music=(()=>{
 // ---- weather: ZIP, live bug (DSK) and fullscreen forecast (input) ----
 (()=>{
   const el=mk('div','pn');el.style.gridColumn='1 / -1';
-  el.innerHTML=`<div class="hd"><b>WEATHER</b><span id="wxStat">—</span><button class="sb" id="wxKey" title="Meteomatics API login (stored only on this Mac)">API login…</button></div>
-  <div class="wxrow" id="wxLogin"><label>User <input id="wxUser" autocomplete="off" style="width:120px"></label><label>Password <input id="wxPass" type="password" autocomplete="off" style="width:140px"></label><button class="sb" id="wxSaveKey">Save login</button><span style="color:var(--mut)">Stored in ~/.vectis-studio/meteomatics.json — never in project files.</span></div>
+  el.innerHTML=`<div class="hd"><b>WEATHER</b><span id="wxStat">—</span><button class="sb" id="wxKey" title="Have Meteomatics API credentials? Connect them here (stored only on this Mac)">Connect Meteomatics…</button></div>
+  <div class="wxrow" id="wxLogin"><label>User <input id="wxUser" autocomplete="off" style="width:120px"></label><label>Password <input id="wxPass" type="password" autocomplete="off" style="width:140px"></label><button class="sb" id="wxSaveKey">Save login</button><span style="color:var(--mut)">Have a Meteomatics API account? Enter your credentials. They stay on this Mac in ~/.vectis-studio/meteomatics.json, never in project files or the repo. No account? Everything else works without weather.</span></div>
   <div class="wxrow"><label>ZIP <input id="wxZip" style="width:82px" placeholder="30303" maxlength="10"></label><label>Country <select id="wxCc"><option value="us">US</option><option value="ca">CA</option><option value="gb">GB</option><option value="au">AU</option><option value="de">DE</option><option value="fr">FR</option><option value="mx">MX</option></select></label>
     <label>Units <select id="wxUnit"><option>F</option><option>C</option></select></label><button class="sb" id="wxApply">Apply</button></div>
   <div class="wxrow"><span style="color:var(--mut)">Live bug →</span><button class="sb" data-bug="0">DSK 1</button><button class="sb" data-bug="1">DSK 2</button>
@@ -350,7 +350,7 @@ const music=(()=>{
     else if(W.status==='loading')st.textContent='Loading weather…';
     else{st.className='bad';st.textContent=W.error||'—'}
     q('wxKey').classList.toggle('on',!W.hasCredentials);
-    q('wxKey').textContent=W.hasCredentials?'API login ✓':'API login…';
+    q('wxKey').textContent=W.hasCredentials?'Meteomatics connected ✓':'Connect Meteomatics…';
   }
   q('wxKey').onclick=()=>{const l=q('wxLogin');l.style.display=l.style.display==='flex'?'none':'flex'};
   q('wxSaveKey').onclick=async()=>{

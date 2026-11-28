@@ -45,4 +45,6 @@ See [SHARING.md](SHARING.md) for signing and notarization, [REMOTE.md](REMOTE.md
 
 ## Notes
 
-NDI® is a registered trademark of Vizrt NDI AB. Third-party licences are listed in [engine/THIRD-PARTY-NOTICES.txt](engine/THIRD-PARTY-NOTICES.txt). Weather data requires your own Meteomatics credentials.
+NDI® is a registered trademark of Vizrt NDI AB. Third-party licences are listed in [engine/THIRD-PARTY-NOTICES.txt](engine/THIRD-PARTY-NOTICES.txt). 
+
+Weather is optional. If you have a Meteomatics API account, click **Connect Meteomatics…** in the Weather panel and enter your credentials. They are stored only on your Mac (`~/.vectis-studio/`), never in projects or this repo.

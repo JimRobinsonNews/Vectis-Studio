@@ -11,3 +11,14 @@ brag-output*/work/home/
 brag-output*/work/*.wav
 brag-output*/work/*.log
 brag-output*/work/
+
+# credentials / secrets
+meteomatics.json
+*.vectis-secrets
+.env
+.env.*
+*.p12
+*.p8
+config.json
+streams.json
+remote.json
