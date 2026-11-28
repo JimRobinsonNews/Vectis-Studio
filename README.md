@@ -1,6 +1,6 @@
 # Vectis Studio
 
-**The control-room power of a TriCaster. The approachability of OBS. One native Mac app.**
+**A hybrid between OBS and a TriCaster: control-room switching, simple as a Mac app.**
 
 Vectis Studio is a live-production switcher for macOS built on NDI. It has the feel of a hardware switcher: Preview/Program buses, cut, auto transition, T-bar, DSKs, DDR players, a real mixer. It is also as easy to start with as OBS: install it, open it, and go live to YouTube or Facebook. There is no rack, no licence dongle and no scene-collection wizard.
 
@@ -8,15 +8,7 @@ Vectis Studio is a live-production switcher for macOS built on NDI. It has the f
 
 ## Why a hybrid?
 
-| | OBS | TriCaster | **Vectis Studio** |
-|---|---|---|---|
-| Free / light on a Mac | ✅ | ❌ (dedicated hardware) | ✅ |
-| Preview / Program with cut, auto, T-bar | ⚠️ studio mode | ✅ | ✅ |
-| NDI in and out | plugin | ✅ | ✅ built in |
-| DDR players, DSKs, audio mixer | partial | ✅ | ✅ |
-| Live weather graphics | ❌ | ❌ | ✅ Meteomatics 5-day |
-| Control from an iPad | third-party | extra | ✅ built in |
-| Stream + record | ✅ | ✅ | ✅ |
+Vectis Studio borrows the workflow of a hardware production switcher (Preview and Program buses, cut, auto, T-bar, keyers, players, a mixer) and wraps it in a light, free-to-start Mac app that anyone can learn in an afternoon. It sends and receives NDI, so it works alongside the tools you already use.
 
 ## What's in the box
 
@@ -59,8 +51,12 @@ Requirements: macOS, Xcode command-line tools, CMake, and the [NDI SDK v6](https
 
 See [SHARING.md](SHARING.md) for signing and notarization, [REMOTE.md](REMOTE.md) for the Wi-Fi remote, and [RECORDING.md](RECORDING.md) for recording.
 
-## Notes
+## Legal
 
-NDI® is a registered trademark of Vizrt NDI AB. Third-party licences are listed in [engine/THIRD-PARTY-NOTICES.txt](engine/THIRD-PARTY-NOTICES.txt). 
-
-Weather is optional. If you have a Meteomatics API account, click **Connect Meteomatics…** in the Weather panel and enter your credentials. They are stored only on your Mac (`~/.vectis-studio/`), never in projects or this repo.
+- **Source code**: MIT License, see [LICENSE](LICENSE).
+- **The downloadable app / DMG** includes the NDI library and is distributed under the [End User License Agreement](EULA.md), which includes terms required by NDI. By installing it you accept the EULA.
+- **Third-party software**: full notices and licence texts in [engine/THIRD-PARTY-NOTICES.txt](engine/THIRD-PARTY-NOTICES.txt).
+- **No warranty.** Live production depends on your hardware and network. Test before you go live. Weather data is informational only; don't use it for safety-critical decisions.
+- **Trademarks.** NDI® is a registered trademark of Vizrt NDI AB, and Vectis Studio is not a product of, or endorsed by, NDI. Vectis Studio is independent software. It is not affiliated with, endorsed by or sponsored by Vizrt, NewTek, TriCaster, the OBS Project, vMix, Apple, YouTube, Google, Meta or Facebook. Those names are trademarks of their owners and appear here only to describe compatibility or to give context. "Vectis Studio" and the Vectis logo are not licensed under the MIT License.
+- **Meteomatics.** Weather features need your own Meteomatics API account. The Meteomatics name and logo are trademarks of their owner and are shown with attribution ("Weather powered by Meteomatics"); they are not licensed under the MIT License.
+- **Your content.** You are responsible for having the rights and consents for anything you stream or record, and for following each platform's terms.

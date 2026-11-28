@@ -12,6 +12,7 @@ rm -rf dist && mkdir -p "$APP/Contents"/{MacOS,Frameworks,Resources}
 cp build/$EXE "$APP/Contents/MacOS/$EXE"
 cp -R web "$APP/Contents/Resources/web"
 cp engine/THIRD-PARTY-NOTICES.txt "$APP/Contents/Resources/"
+cp EULA.md "$APP/Contents/Resources/EULA.txt"; cp LICENSE "$APP/Contents/Resources/LICENSE.txt"
 cp vendor/ndi-sdk/lib/macOS/libndi_licenses.txt "$APP/Contents/Resources/" 2>/dev/null || true
 
 echo "• icon"
@@ -49,6 +50,7 @@ BAD=$(otool -L "$APP/Contents/MacOS/$EXE" "$APP"/Contents/Frameworks/*.dylib | g
 echo "• disk image"
 rm -rf build/dmg && mkdir -p build/dmg && cp -R "$APP" build/dmg/ && ln -s /Applications build/dmg/Applications
 cp engine/THIRD-PARTY-NOTICES.txt build/dmg/
+cp EULA.md "build/dmg/License Agreement (EULA).txt"
 DMG="dist/$NAME.dmg"
 hdiutil create -quiet -volname "$NAME" -srcfolder build/dmg -ov -format UDZO "$DMG"
 if [ "$SIGN_ID" != "-" ]; then
