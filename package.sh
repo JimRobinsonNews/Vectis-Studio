@@ -2,7 +2,7 @@
 # Builds dist/Vectis Studio.app (self-contained) and dist/Vectis Studio.dmg (drag-to-Applications installer).
 set -e
 cd "$(dirname "$0")"
-VER="1.0.0"; NAME="Vectis Studio"; EXE="vectis_studio"
+VER="0.2.0"; NAME="Vectis Studio"; EXE="vectis_studio"
 echo "• building"
 cmake -S . -B build -DCMAKE_PREFIX_PATH=/opt/homebrew -DCMAKE_BUILD_TYPE=Release >/dev/null
 cmake --build build 2>&1 | grep -E "error|FAILED" && { echo "build failed"; exit 1; } || true
